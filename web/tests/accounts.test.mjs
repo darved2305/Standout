@@ -69,6 +69,17 @@ function makeSession() {
   }
 }
 
+const fixtureStartups = [
+  { id: 's1', slug: 'greenloop', name: 'GreenLoop', website: 'https://greenloop.example/', logo_url: null, one_liner: 'Recycling pickup for apartments', description: 'We collect and sort recycling.',
+    industry: 'Climate tech', industries: [], tags: [], city: 'Pune', locations: 'Pune, India', team_size: 12, year_founded: 2023, batch: 'Summer 2024', stage: null, open_jobs: 1,
+    source_url: 'https://www.ycombinator.com/companies/greenloop', linkedin_url: null, twitter_url: null, github_url: null, updated_at: '2026-12-06T10:00:00Z', details_synced_at: '2026-12-06T10:00:00Z',
+    startup_jobs: [{ id: 'j1', title: 'Product Designer', role: 'Design', employment_type: 'Internship', location: 'Pune', remote: false, salary: null, equity: null, min_experience: null, skills: ['Figma'], url: 'https://jobs.example/1', posted_at: '2026-12-01T00:00:00Z', source: 'yc' }],
+    startup_founders: [{ id: 'f1', full_name: 'Maya Rao', title: 'Founder', bio: 'Built GreenLoop.', avatar_url: null, linkedin_url: null, twitter_url: null }] },
+  { id: 's2', slug: 'quietco', name: 'QuietCo', website: null, logo_url: null, one_liner: 'Back-office software', description: null, industry: 'B2B', industries: [], tags: [], city: null, locations: null,
+    team_size: null, year_founded: null, batch: null, stage: null, open_jobs: 0, source_url: null, linkedin_url: null, twitter_url: null, github_url: null, updated_at: '2026-12-06T10:00:00Z', details_synced_at: null,
+    startup_jobs: [], startup_founders: [] },
+]
+
 function completedProfile() {
   return {
     user_id: id, next_step: 3, completed_at: '2026-12-06T06:00:00Z', revision: 3,
@@ -168,6 +179,8 @@ async function setup(t, options = {}) {
       }
       return send(state.profile)
     }
+    if (url.pathname === '/rest/v1/startups') return send(state.startupsFail ? null : fixtureStartups)
+    if (url.pathname === '/rest/v1/outreach' || url.pathname === '/rest/v1/founder_emails') return send([])
     assert.fail(`Unhandled browser fixture request: ${method} ${url.pathname}`)
   })
   const page = await context.newPage()
@@ -245,7 +258,7 @@ test('mobile onboarding saves each step, resumes after reload, and preserves a p
   await page.waitForURL('**/login')
   await login(page)
   await page.waitForURL('**/app')
-  await page.getByRole('heading', { name: 'Welcome, Avery.' }).waitFor()
+  await page.getByRole('heading', { name: 'Where you could start' }).waitFor()
 })
 
 test('Google uses PKCE, blocks external next URLs, and sends returning users to their workspace', async (t) => {
@@ -492,7 +505,7 @@ test('the workspace sidebar marks only the current page', async (t) => {
   await page.goto(app + '/login')
   await login(page)
   await page.waitForURL('**/app')
-  for (const [path, label] of [['/app', 'Home'], ['/app/profile', 'Profile'], ['/app/settings', 'Settings']]) {
+  for (const [path, label] of [['/app', 'Discover'], ['/app/pipeline', 'Pipeline'], ['/app/profile', 'Profile'], ['/app/settings', 'Settings']]) {
     await page.goto(app + path)
     const nav = page.getByRole('navigation', { name: 'Workspace' })
     await nav.getByRole('link', { name: label }).waitFor()
@@ -506,5 +519,43 @@ test('the workspace sidebar marks only the current page', async (t) => {
   await page.mouse.move(700, 700)
   const backgrounds = await page.getByRole('navigation', { name: 'Workspace' }).getByRole('link').evaluateAll((links) =>
     links.map((link) => [link.textContent.trim(), getComputedStyle(link).backgroundColor !== 'rgba(0, 0, 0, 0)']))
-  assert.deepEqual(backgrounds, [['Home', false], ['Profile', false], ['Settings', true]])
+  assert.deepEqual(backgrounds, [['Discover', false], ['Pipeline', false], ['Profile', false], ['Settings', true]])
+})
+
+test('Discover ranks startups from the database, filters them, and opens a company', async (t) => {
+  const { page } = await setup(t, { profile: completedProfile() })
+  await page.goto(app + '/login')
+  await login(page)
+  await page.waitForURL('**/app')
+  const cards = page.locator('main a[href^="/app/startups/"]')
+  await cards.first().waitFor()
+  assert.deepEqual(await cards.locator('h2').allTextContents(), ['GreenLoop', 'QuietCo'], 'the company hiring in the student’s area comes first')
+  await page.getByText('Hiring Product Designer').waitFor()
+  await page.getByText('Has an internship open').waitFor()
+  await page.getByRole('searchbox', { name: 'Search startups' }).fill('(.*[')
+  await page.getByText('No startups match.').waitFor()
+  await page.getByRole('searchbox', { name: 'Search startups' }).fill('quiet')
+  assert.deepEqual(await cards.locator('h2').allTextContents(), ['QuietCo'])
+  await page.getByRole('searchbox', { name: 'Search startups' }).fill('')
+  await page.getByRole('button', { name: 'Hiring now' }).click()
+  assert.deepEqual(await cards.locator('h2').allTextContents(), ['GreenLoop'])
+  await cards.first().click()
+  await page.waitForURL('**/app/startups/greenloop')
+  await page.getByRole('heading', { name: 'GreenLoop' }).waitFor()
+  await page.getByText('Maya Rao').waitFor()
+  await page.getByText('Product Designer').first().waitFor()
+  await page.getByRole('button', { name: 'Write email' }).waitFor()
+  await page.goto(app + '/app/startups/not-a-company')
+  await page.getByRole('heading', { name: 'This page doesn’t exist.' }).waitFor()
+})
+
+test('Discover shows a retry when the list can’t load', async (t) => {
+  const { page, state } = await setup(t, { profile: completedProfile() })
+  state.startupsFail = true
+  await page.goto(app + '/login')
+  await login(page)
+  await page.getByRole('alert').getByText('We couldn’t load the startups.').waitFor()
+  state.startupsFail = false
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await page.getByRole('heading', { name: 'GreenLoop' }).waitFor()
 })

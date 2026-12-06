@@ -1,12 +1,13 @@
-import { useEffect } from 'react'
-import { ArrowLeft, ArrowUpRight, Check, Globe } from 'lucide-react'
-import { Link, useParams } from 'react-router'
+import { useEffect, useState } from 'react'
+import { ArrowLeft, ArrowUpRight, Check, Globe, Loader2, PenLine } from 'lucide-react'
+import { Link, useNavigate, useParams } from 'react-router'
 import { Button } from '@/components/ui/Button'
-import { Chip } from '@/components/ui/Pill'
+import { Chip, StatusBadge } from '@/components/ui/Pill'
 import { UserAvatar } from '@/components/ui/UserAvatar'
 import { CompanyLogo } from '@/components/startups/CompanyLogo'
 import { useCandidateProfile } from '@/lib/profile/context'
 import { ago, matchStartup, useStartups } from '@/lib/startups/data'
+import { ApiError, draftEmail, loadFounderEmails, statusCopy, useOutreach } from '@/lib/outreach/data'
 import NotFound from '@/pages/NotFound'
 
 const safeLink = (href: string | null) => href && /^https:\/\//.test(href) ? href : null
@@ -16,6 +17,18 @@ export default function StartupDetail() {
   const { profile } = useCandidateProfile()
   const [state, reload] = useStartups()
   const startup = state.kind === 'ready' ? state.startups.find((s) => s.slug === slug) : undefined
+  const navigate = useNavigate()
+  const { rows: outreach } = useOutreach()
+  const [emails, setEmails] = useState<Awaited<ReturnType<typeof loadFounderEmails>>>({})
+  const [writing, setWriting] = useState<string | null>(null)
+  const [writeError, setWriteError] = useState<string | null>(null)
+  const founderKey = startup?.startup_founders.map((f) => f.id).join(',') ?? ''
+  useEffect(() => {
+    if (!founderKey) return
+    let active = true
+    void loadFounderEmails(founderKey.split(',')).then((found) => { if (active) setEmails(found) })
+    return () => { active = false }
+  }, [founderKey])
   useEffect(() => { document.title = startup ? `${startup.name} | Standout` : 'Startup | Standout' }, [startup])
 
   if (state.kind === 'loading') return <main className="mx-auto max-w-4xl px-5 pt-14 sm:px-8"><div className="h-64 animate-pulse rounded-2xl border border-line-strong bg-canvas" /></main>
@@ -30,6 +43,17 @@ export default function StartupDetail() {
   if (!startup) return <NotFound />
 
   const match = matchStartup(startup, profile)
+
+  async function write(founderId: string) {
+    setWriting(founderId); setWriteError(null)
+    try {
+      const result = await draftEmail({ founder_id: founderId, job_id: match.jobs[0]?.id ?? null })
+      navigate(`/app/outreach/${result.outreach.id}`)
+    } catch (failure) {
+      setWriteError((failure as ApiError).message)
+      setWriting(null)
+    }
+  }
   const website = safeLink(startup.website)
   const where = [startup.city, startup.year_founded ? `Founded ${startup.year_founded}` : null, startup.batch ? `YC ${startup.batch}` : null, startup.team_size ? `${startup.team_size} people` : null].filter(Boolean)
 
@@ -67,6 +91,7 @@ export default function StartupDetail() {
 
       <section className="mt-10" aria-labelledby="founders">
         <h2 id="founders" className="text-sm font-semibold">Founders</h2>
+        {writeError && <p role="alert" className="mt-2 text-sm text-invalid">{writeError}</p>}
         {startup.startup_founders.length === 0
           ? <p className="mt-2 text-sm text-ink-muted">We haven’t found public founder details for this company yet.</p>
           : (
@@ -81,7 +106,16 @@ export default function StartupDetail() {
                     </div>
                   </div>
                   {founder.bio && <p className="mt-3 line-clamp-4 text-[13px] leading-relaxed text-ink-muted">{founder.bio}</p>}
-                  <div className="mt-3 flex gap-3 text-xs font-medium">
+                  {emails[founder.id] ? (
+                    <div className="mt-3 rounded-lg bg-surface p-2.5 text-xs">
+                      <div className="flex flex-wrap items-center gap-2"><StatusBadge status={emails[founder.id].status} /><span className="break-all font-medium">{['invalid', 'unknown'].includes(emails[founder.id].status) ? 'No working address found' : emails[founder.id].email}</span></div>
+                      <p className="mt-1 text-ink-muted">{statusCopy[emails[founder.id].status].note}</p>
+                    </div>
+                  ) : <p className="mt-3 text-xs text-ink-muted">We haven’t found an email for this founder yet.</p>}
+                  <div className="mt-3 flex flex-wrap items-center gap-3 text-xs font-medium">
+                    {outreach?.find((o) => o.founder_id === founder.id)
+                      ? <Link to={`/app/outreach/${outreach.find((o) => o.founder_id === founder.id)!.id}`} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line-strong px-3 text-[13px] hover:bg-surface"><PenLine className="size-3.5" aria-hidden /> Open your email</Link>
+                      : <button type="button" onClick={() => void write(founder.id)} disabled={writing !== null || !profile} className="inline-flex h-8 items-center gap-1.5 rounded-md bg-ink px-3 text-[13px] text-white disabled:opacity-50">{writing === founder.id ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <PenLine className="size-3.5" aria-hidden />} Write email</button>}
                     {safeLink(founder.linkedin_url) && <a className="inline-flex items-center gap-1 hover:underline" href={safeLink(founder.linkedin_url)!} target="_blank" rel="noopener noreferrer">LinkedIn <ArrowUpRight className="size-3" aria-hidden /></a>}
                     {safeLink(founder.twitter_url) && <a className="inline-flex items-center gap-1 hover:underline" href={safeLink(founder.twitter_url)!} target="_blank" rel="noopener noreferrer">X <ArrowUpRight className="size-3" aria-hidden /></a>}
                   </div>
