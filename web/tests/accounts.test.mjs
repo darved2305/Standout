@@ -1,0 +1,338 @@
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { mkdir } from 'node:fs/promises'
+import { createServer } from 'node:net'
+import { join } from 'node:path'
+import { after, before, test } from 'node:test'
+import { chromium } from 'playwright-core'
+
+const api = 'https://standout-browser-test.supabase.co'
+const id = '10000000-0000-4000-8000-000000000001'
+const email = 'student@example.net'
+const password = 'long seaside passphrase'
+const tokenHash = 'a'.repeat(64)
+const captcha = 'test-turnstile-response'
+const screenshotDirectory = process.env.STANDOUT_TEST_SCREENSHOTS
+let browser
+let app
+let frontend
+
+before(async () => {
+  const server = createServer()
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const { port } = server.address()
+  await new Promise((resolve) => server.close(resolve))
+  app = `http://127.0.0.1:${port}`
+  frontend = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', String(port), '--strictPort', '--mode', 'test'], {
+    env: {
+      ...process.env,
+      VITE_SUPABASE_URL: api,
+      VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_browser_fixture',
+      VITE_TURNSTILE_SITE_KEY: 'test-turnstile-site-key',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  let log = ''
+  frontend.stdout.on('data', (chunk) => { log += chunk })
+  frontend.stderr.on('data', (chunk) => { log += chunk })
+  for (let i = 0; i < 80; i++) {
+    if (await fetch(app).then((response) => response.ok, () => false)) break
+    assert(frontend.exitCode === null, log)
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  assert.equal((await fetch(app)).status, 200, log)
+  browser = await chromium.launch(process.env.PLAYWRIGHT_CHROME_CHANNEL
+    ? { channel: process.env.PLAYWRIGHT_CHROME_CHANNEL }
+    : { channel: 'chrome' })
+  if (screenshotDirectory) await mkdir(screenshotDirectory, { recursive: true })
+})
+
+after(async () => {
+  await browser?.close()
+  frontend?.kill()
+})
+
+function makeSession() {
+  const confirmed = new Date().toISOString()
+  const claims = Buffer.from(JSON.stringify({ sub: id, exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url')
+  return {
+    access_token: `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${claims}.test-signature`,
+    refresh_token: 'browser-test-refresh-token',
+    expires_in: 3600,
+    token_type: 'bearer',
+    user: {
+      id, email, email_confirmed_at: confirmed, confirmed_at: confirmed,
+      user_metadata: { full_name: 'Avery' },
+      created_at: confirmed, app_metadata: { provider: 'email' }, aud: 'authenticated',
+    },
+  }
+}
+
+function completedProfile() {
+  return {
+    user_id: id, next_step: 3, completed_at: '2026-12-06T06:00:00Z', revision: 3,
+    display_name: 'Avery', opportunities: ['internship'], interests: ['design'],
+    direction: 'Climate tech', education_stage: 'independent', background: 'Organized a makerspace.',
+  }
+}
+
+async function setup(t, options = {}) {
+  const context = await browser.newContext({
+    viewport: options.mobile ? { width: 390, height: 844 } : { width: 1440, height: 960 },
+    isMobile: Boolean(options.mobile), hasTouch: Boolean(options.mobile),
+    reducedMotion: 'reduce',
+  })
+  t.after(() => context.close())
+  const state = {
+    profile: options.profile ?? null,
+    password,
+    logouts: [],
+    emailRequests: [],
+    verifications: [],
+    exchanges: [],
+    failRead: false,
+    failSave: false,
+    conflict: false,
+    recoveryUsed: false,
+  }
+  await context.route('https://challenges.cloudflare.com/turnstile/**', (route) => route.fulfill({
+    contentType: 'application/javascript', body: `window.turnstile = { render(_el, options) {
+      setTimeout(() => options.callback('${captcha}'), 0)
+      return 'test-widget'
+    }, remove() {} }`,
+  }))
+  await context.route(`${api}/**`, async (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    const method = request.method()
+    const payload = request.postDataJSON() ?? {}
+    const send = (json, status = 200) => route.fulfill({ json, status, headers: status === 503 ? { 'Retry-After': '0' } : undefined })
+    const noContent = () => route.fulfill({ status: 204, body: '' })
+    const fail = (code, status = 400) => send({ code, error_code: code, message: code, msg: code }, status)
+
+    if (url.pathname === '/auth/v1/token') {
+      const grant = url.searchParams.get('grant_type')
+      if (grant === 'password') {
+        assert.equal(payload.gotrue_meta_security.captcha_token, captcha)
+        if (payload.password !== state.password) return fail('invalid_credentials')
+      } else if (grant === 'pkce') {
+        state.exchanges.push(payload)
+        if (payload.auth_code !== 'test-google-code') return fail('bad_code_verifier')
+      }
+      return send(makeSession())
+    }
+    if (url.pathname === '/auth/v1/authorize') {
+      assert.equal(url.searchParams.get('provider'), 'google')
+      assert.equal(url.searchParams.get('redirect_to'), app + '/auth/callback')
+      assert(url.searchParams.get('code_challenge'))
+      return route.fulfill({ status: 302, headers: { location: app + '/auth/callback?code=test-google-code' } })
+    }
+    if (['/auth/v1/signup', '/auth/v1/recover', '/auth/v1/resend'].includes(url.pathname)) {
+      assert.equal(payload.gotrue_meta_security.captcha_token, captcha)
+      state.emailRequests.push({ url: url.pathname, redirect: url.searchParams.get('redirect_to') })
+      return send(url.pathname.endsWith('/signup') ? { ...makeSession().user, email_confirmed_at: undefined } : {})
+    }
+    if (url.pathname === '/auth/v1/verify') {
+      state.verifications.push(payload)
+      if (payload.token_hash !== tokenHash || (payload.type === 'recovery' && state.recoveryUsed)) return fail('otp_expired', 403)
+      if (payload.type === 'recovery') state.recoveryUsed = true
+      return send(makeSession())
+    }
+    if (url.pathname === '/auth/v1/logout') {
+      state.logouts.push(url.searchParams.get('scope'))
+      return noContent()
+    }
+    if (url.pathname === '/auth/v1/user' && method === 'PUT') {
+      state.password = payload.password
+      return send(makeSession().user)
+    }
+    if (url.pathname === '/rest/v1/candidate_profiles') {
+      if (state.failRead) return fail('temporarily_unavailable', 500)
+      assert.equal(url.searchParams.get('user_id'), `eq.${id}`)
+      assert(request.headers().authorization?.endsWith('.test-signature'))
+      return send(state.profile ? [state.profile] : [])
+    }
+    if (url.pathname === '/rest/v1/rpc/save_candidate_profile_step') {
+      if (state.failSave) return fail('temporarily_unavailable', 503)
+      if (state.conflict || (state.profile?.revision ?? 0) !== payload.p_expected_revision) return fail('40001', 409)
+      const previous = state.profile ?? {
+        user_id: id, next_step: 1, revision: 0, display_name: '', opportunities: [],
+        interests: [], direction: '', education_stage: null, background: '', completed_at: null,
+      }
+      state.profile = {
+        ...previous, ...payload.p_values, revision: previous.revision + 1,
+        next_step: Math.max(previous.next_step, Math.min(payload.p_step + 1, 3)),
+        completed_at: payload.p_step === 3 ? new Date().toISOString() : previous.completed_at,
+      }
+      return send(state.profile)
+    }
+    assert.fail(`Unhandled browser fixture request: ${method} ${url.pathname}`)
+  })
+  const page = await context.newPage()
+  page.setDefaultTimeout(7000)
+  return { page, state }
+}
+
+async function login(page, secret = password) {
+  await page.getByLabel('Email', { exact: true }).fill(email)
+  await page.getByLabel('Password', { exact: true }).fill(secret)
+  await page.getByRole('button', { name: 'Sign in with email' }).click()
+}
+
+async function capture(page, name) {
+  if (screenshotDirectory) await page.screenshot({ path: join(screenshotDirectory, name + '.png'), fullPage: true })
+}
+
+test('email signup confirms across browser sessions and gates new users', async (t) => {
+  const { page, state } = await setup(t)
+  await page.goto(app + '/signup')
+  await page.getByLabel('Your name').fill('Avery')
+  await page.getByLabel('Email', { exact: true }).fill(email)
+  await page.getByLabel('Password', { exact: true }).fill(password)
+  await page.getByRole('button', { name: 'Create account with email' }).click()
+  await page.getByRole('heading', { name: 'Check your inbox' }).waitFor()
+  assert.deepEqual(state.emailRequests, [{ url: '/auth/v1/signup', redirect: app + '/auth/confirm' }])
+  await page.getByRole('link', { name: 'Resend email' }).click()
+  assert.equal(await page.getByLabel('Email', { exact: true }).inputValue(), email)
+  await page.getByRole('button', { name: 'Send confirmation link' }).click()
+  await page.getByRole('heading', { name: 'Check your inbox' }).waitFor()
+  assert.equal(state.emailRequests.at(-1).redirect, app + '/auth/confirm')
+
+  const { page: second, state: secondState } = await setup(t)
+  await second.goto(app + '/auth/confirm?token_hash=' + tokenHash)
+  await second.getByRole('heading', { name: 'Confirm your email' }).waitFor()
+  assert.equal(secondState.verifications.length, 0, 'a GET must not consume the email link')
+  assert.equal(new URL(second.url()).search, '')
+  await second.getByRole('button', { name: 'Confirm email' }).click()
+  await second.waitForURL('**/app/onboarding/goals')
+  assert.equal(secondState.verifications[0].type, 'email')
+})
+
+test('mobile onboarding saves each step, resumes after reload, and preserves a protected destination', async (t) => {
+  const { page, state } = await setup(t, { mobile: true })
+  await page.goto(app + '/app/profile')
+  await page.waitForURL('**/login?next=*')
+  await login(page)
+  await page.waitForURL('**/app/onboarding/goals?next=*')
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await page.getByRole('alert').getByText('Choose an option', { exact: false }).waitFor()
+  await page.getByText('Still exploring', { exact: true }).click()
+  await page.getByText('Internships', { exact: true }).click()
+  assert.equal(await page.getByRole('checkbox', { name: 'Still exploring' }).isChecked(), false)
+  await page.getByRole('checkbox', { name: 'Design', exact: true }).press('Space')
+  await capture(page, 'onboarding-goals-mobile')
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await page.waitForURL('**/app/onboarding/background?next=*')
+  await page.goto(app + '/app/onboarding?next=%2Fapp%2Fprofile')
+  await page.waitForURL('**/app/onboarding/background?next=*')
+  assert.equal(await page.getByLabel('What should we call you?').inputValue(), 'Avery')
+  await page.getByLabel('Where are you now?').selectOption('vocational')
+  await page.getByLabel('Something you’ve worked on').fill('Built a tool for the campus makerspace.')
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await page.waitForURL('**/app/onboarding/review?next=*')
+  await page.getByText('Built a tool for the campus makerspace.', { exact: true }).waitFor()
+  await capture(page, 'onboarding-review-mobile')
+  assert.equal(state.profile.completed_at, null)
+  await page.getByRole('button', { name: 'Open workspace' }).click()
+  await page.waitForURL('**/app/profile')
+  assert(state.profile.completed_at)
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await page.waitForURL('**/login')
+  await login(page)
+  await page.waitForURL('**/app')
+  await page.getByRole('heading', { name: 'Welcome, Avery.' }).waitFor()
+})
+
+test('Google uses PKCE, blocks external next URLs, and sends returning users to their workspace', async (t) => {
+  const { page, state } = await setup(t, { profile: completedProfile() })
+  await page.goto(app + '/login?next=' + encodeURIComponent('//example.org'))
+  await page.getByRole('button', { name: 'Continue with Google' }).click()
+  await page.waitForURL('**/app')
+  assert.equal(state.exchanges.length, 1)
+  assert(state.exchanges[0].code_verifier.length >= 43)
+  await page.goto(app + '/app/onboarding/review')
+  await page.waitForURL('**/app')
+  await page.goto(app + '/app/profile/edit')
+  await page.waitForURL('**/app/profile/edit/goals')
+  await page.getByLabel('Anything more specific?').fill('Education technology')
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await page.waitForURL('**/app/profile/edit/background')
+  assert.equal(state.profile.direction, 'Education technology')
+  assert(state.profile.completed_at)
+})
+
+test('password reset uses an isolated session, updates the password, and revokes refresh sessions', async (t) => {
+  const { page, state } = await setup(t, { profile: completedProfile() })
+  await page.goto(app + '/forgot-password')
+  await page.getByLabel('Email', { exact: true }).fill(email)
+  await page.getByRole('button', { name: 'Send reset link' }).click()
+  await page.getByRole('heading', { name: 'Check your inbox' }).waitFor()
+  assert.equal(state.emailRequests[0].redirect, app + '/auth/recovery')
+  await page.goto(app + '/auth/recovery?token_hash=' + tokenHash)
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await page.getByRole('heading', { name: 'Choose a new password' }).waitFor()
+  assert.equal(state.verifications[0].type, 'recovery')
+
+  const other = await page.context().newPage()
+  await other.goto(app + '/app')
+  await other.waitForURL('**/login?next=*')
+  const newPassword = 'new rainy afternoon secret'
+  await page.getByLabel('New password', { exact: true }).fill(newPassword)
+  await page.getByLabel('Confirm password', { exact: true }).fill(password)
+  await page.getByRole('button', { name: 'Update password' }).click()
+  await page.getByRole('alert').getByText('The passwords need to match.').waitFor()
+  await page.getByLabel('Confirm password', { exact: true }).fill(newPassword)
+  await page.getByRole('button', { name: 'Update password' }).click()
+  await page.getByRole('heading', { name: 'Password updated' }).waitFor()
+  assert.deepEqual(state.logouts, ['global'])
+  await page.getByRole('link', { name: 'Continue to sign in' }).click()
+  await login(page, newPassword)
+  await page.waitForURL('**/app')
+})
+
+test('a premature link, network failures, and a concurrent edit have recoverable UI', async (t) => {
+  const { page, state } = await setup(t)
+  await page.goto(app + '/login?next=%2Fapp%2Fonboarding%2Freview')
+  state.failRead = true
+  await login(page)
+  await page.getByRole('heading', { name: 'We couldn’t load your profile' }).waitFor()
+  state.failRead = false
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await page.waitForURL('**/app/onboarding/goals')
+  await page.getByText('First full-time role', { exact: true }).click()
+  await page.getByRole('checkbox', { name: 'Product', exact: true }).press('Space')
+  await capture(page, 'onboarding-goals-desktop')
+  state.failSave = true
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await page.getByRole('alert').getByText('Your answers are still here.', { exact: false }).waitFor()
+  assert(await page.getByRole('checkbox', { name: 'First full-time role' }).isChecked())
+  state.failSave = false
+  state.conflict = true
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await page.getByRole('alert').getByText('another tab or device', { exact: false }).waitFor()
+  state.conflict = false
+  await page.getByRole('button', { name: 'Reload profile' }).click()
+  await page.getByRole('checkbox', { name: 'First full-time role' }).waitFor()
+  assert.equal(await page.getByRole('checkbox', { name: 'First full-time role' }).isChecked(), false)
+})
+
+test('the landing Google action starts sign-in directly', async (t) => {
+  const { page, state } = await setup(t)
+  await page.goto(app)
+  await page.getByRole('button', { name: 'Sign up with Google' }).click()
+  await page.waitForURL('**/app/onboarding/goals')
+  assert.equal(state.exchanges.length, 1)
+})
+
+test('rejected credentials and expired links leave the workspace protected', async (t) => {
+  const { page } = await setup(t)
+  await page.goto(app + '/login')
+  await login(page, 'incorrect long passphrase')
+  await page.getByRole('alert').getByText('We couldn’t sign you in.', { exact: false }).waitFor()
+  await page.goto(app + '/auth/recovery?token_hash=' + 'b'.repeat(64))
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await page.getByRole('heading', { name: 'This link is no longer valid' }).waitFor()
+  await page.goto(app + '/app/profile')
+  await page.waitForURL('**/login?next=*')
+})
