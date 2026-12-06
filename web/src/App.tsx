@@ -15,6 +15,8 @@ const AuthCallback = lazy(() => import('@/pages/AuthCallback'))
 const Onboarding = lazy(() => import('@/pages/Onboarding'))
 const WorkspaceLayout = lazy(() => import('@/pages/WorkspaceLayout'))
 const AppHome = lazy(() => import('@/pages/AppHome'))
+const Discover = lazy(() => import('@/pages/Discover'))
+const StartupDetail = lazy(() => import('@/pages/StartupDetail'))
 const AppPreview = lazy(() => import('@/pages/AppPreview'))
 const Settings = lazy(() => import('@/pages/Settings'))
 const NotFound = lazy(() => import('@/pages/NotFound'))
@@ -42,7 +44,8 @@ export default function App() {
                 <Route element={<RequireCompletedProfile />}>
                   <Route path="profile/edit/:step?" element={<Onboarding key="profile-edit" editing />} />
                   <Route element={<WorkspaceLayout />}>
-                    <Route index element={<AppHome />} />
+                    <Route index element={<Discover />} />
+                    <Route path="startups/:slug" element={<StartupDetail />} />
                     <Route path="profile" element={<AppHome profilePage />} />
                     <Route path="settings" element={<Settings />} />
                     <Route path="*" element={<NotFound />} />
