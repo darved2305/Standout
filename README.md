@@ -39,17 +39,53 @@ The app uses the signed-in user’s token for database access. The frontend requ
 
 ## Onboarding and routing
 
-Students start with their goals and can choose “Still exploring.” Background comes next, with education and project details optional. The review step shows exactly what they’ve entered. This works for students using a personal email and for people starting with coursework, vocational training, independent learning, or volunteer work. [Notion’s tailored starter experience](https://www.notion.com/help/start-with-a-template) informed the live preview. [Lovable’s working starting points](https://academy.lovable.app/academy) informed the examples.
+Students go through **Resume → Profile → Goals**. Each completed step is saved through `save_candidate_profile_step()`, which takes the user from the verified token, enforces the step order, checks the resume's shape and rejects stale revisions, so two tabs can't silently overwrite each other. New users resume where they stopped. Completed profiles open the workspace, and each part can be edited on its own from the profile page. Students without a resume skip to a short "something you've worked on" box.
 
-Supabase Auth handles identities. Postgres stores one private profile per user with an indexed primary key. Each completed step updates that row in a transaction. The save function derives ownership from the session, validates the requested transition, and rejects stale revisions so two tabs cannot silently overwrite each other. New users start or resume onboarding, while completed profiles open the protected workspace and can be edited separately. Existing Auth accounts with no completed profile enter onboarding the first time they use Standout.
+## Resume parsing
+
+```
+browser                                  Supabase (Mumbai)
+-------                                  -----------------
+read file (PDF.js, mammoth)   --upload-->  Storage: resumes/<user>/<sha256>.<ext>  (private, owner-only)
+rebuild reading order,        --POST---->  resume-parse function
+collect hidden links,                        verify user, body, file hash
+render scans to images                       per-user rate limit (Postgres token bucket)
+                                             same file -> saved result
+                                             scans -> qwen3.8-27b reads the page images
+                                             text -> gpt-oss-120b, strict JSON schema
+                                             keep only values found in the source
+                                             skipped lines -> second pass (gpt-oss-20b)
+                                             still unplaced -> filed under "Other"
+                                             no model -> rule-based parser
+                                           resume_documents row (status, timings, report)
+                                           llm_calls row for every model call
+```
+
+- **Models:** open-weight models on Groq. Several API keys are rotated. Their per-minute token budgets live in `llm_key_budgets`, so concurrent function instances share one view of capacity. Groq's rate-limit headers keep it accurate, and a 429 puts a key on cooldown. Calls time out and retry with jittered backoff before falling back to the next model.
+- **Accuracy rules:** a value is kept only if it appears in the uploaded document. Impossible dates (30 February, month 13, 2099) are kept and flagged for the student instead of being dropped. Text planted in a resume can't add anything that isn't on the page.
+- **Shared code:** `supabase/functions/_shared/resume` holds the schema, date rules, source checks and fallback parser. The browser (through the `@shared` alias), the function and the tests all use it. `resume_conforms()` in Postgres mirrors the same shape, so a malformed resume can't be stored.
+- **Logs:** the function writes one JSON object per event (`resume_parsed`, `resume_parse_rejected`, `resume_recovery_failed` and others) with request ID, method, model, coverage and timings. It never logs resume text. Filter them with `supabase logs --remote --service functions --search resume_parsed`.
+
+### Function secrets
+
+| Secret | Value |
+| --- | --- |
+| `GROQ_API_KEYS` | Comma-separated Groq API keys, tried in order of remaining budget |
+| `ALLOWED_ORIGINS` | Comma-separated app origins allowed to call the functions |
+
+Set them with `supabase secrets set --env-file <file>`. Deploy with `supabase db push` and `supabase functions deploy resume-parse account-delete`.
 
 ## Checks
 
 ```sh
 pnpm --dir web build
 pnpm --dir web lint
-pnpm --dir web test
-bash supabase/tests/run-local.sh
+pnpm --dir web test        # app flows in Chrome + resume rules
+pnpm --dir web test:db     # migrations and database rules on a disposable Postgres
+pnpm --dir web test:live   # real Supabase, function and models; needs supabase/.env.test
+pnpm --dir web fixtures    # rebuild the test resumes (PDF, Word, scans, photos, broken files)
 ```
+
+The live suites create throwaway users with the project's secret key from `supabase/.env.test` (git-ignored: `STANDOUT_SUPABASE_URL`, `STANDOUT_PUBLISHABLE_KEY`, `STANDOUT_SECRET_KEY`) and delete them afterwards. They cover two-column PDFs, Word tables, plain text, scanned PDFs, phone photos, fake dates, planted instructions, non-resumes, locked, blank and oversized files, concurrent duplicate uploads, rate limits and account deletion.
 
 The browser suite uses local Chrome and intercepts Supabase and Turnstile requests. The database test starts a disposable PostgreSQL instance and exercises the actual migration with test Auth claims. The browser suite checks the app workflow. The staging checks above validate Google, SMTP, Turnstile, and the hosted Supabase setup.
