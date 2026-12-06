@@ -1,11 +1,14 @@
+import { useState } from 'react'
+import { useNavigate } from 'react-router'
 import { motion } from 'motion/react'
 import { Mail, Check } from 'lucide-react'
-import { ButtonLink } from '@/components/ui/Button'
+import { Button, ButtonLink } from '@/components/ui/Button'
 import { BrowserFrame, MenuBar } from '@/product/frame'
 import { ProductVideo } from './ProductVideo'
 import { Container, Stage } from './primitives'
 import { GoogleIcon } from '@/components/ui/GoogleIcon'
 import { BrandIcon, brands } from '@/components/ui/BrandIcon'
+import { useAuth } from '@/lib/auth/AuthProvider'
 import { byId } from '@/data/demo'
 
 /* Inline widgets inside the headline, as on Cal.com. */
@@ -58,6 +61,25 @@ function HeroMedia() {
 }
 
 export function Hero() {
+  const { session, signInWithGoogle } = useAuth()
+  const navigate = useNavigate()
+  const [openingGoogle, setOpeningGoogle] = useState(false)
+  const [signInError, setSignInError] = useState('')
+
+  async function startGoogle() {
+    if (session?.user.email_confirmed_at) {
+      navigate('/app')
+      return
+    }
+    setSignInError('')
+    setOpeningGoogle(true)
+    const result = await signInWithGoogle('/app')
+    if (!result.ok) {
+      setOpeningGoogle(false)
+      setSignInError(result.message)
+    }
+  }
+
   return (
     <Container lazy={false} className="pt-[132px] sm:pt-[170px]">
       <div className="flex flex-col items-center text-center">
@@ -100,16 +122,17 @@ export function Hero() {
           transition={{ duration: 0.6, delay: 0.22 }}
           className="mt-9 flex w-full flex-col items-center gap-3 sm:w-auto sm:flex-row"
         >
-          <ButtonLink to="/signup?method=google" size="xl" className="w-full sm:w-[300px]">
+          <Button size="xl" className="w-full sm:w-[300px]" disabled={openingGoogle} onClick={startGoogle}>
             <span className="grid size-6 place-items-center rounded-full bg-white">
               <GoogleIcon />
             </span>
-            Sign up with Google
-          </ButtonLink>
+            {openingGoogle ? 'Opening Google…' : 'Sign up with Google'}
+          </Button>
           <ButtonLink to="/signup" variant="secondary" size="xl" className="w-full sm:w-[300px]">
             <Mail className="size-5" /> Sign up with email
           </ButtonLink>
         </motion.div>
+        {signInError && <p role="alert" className="mt-3 text-sm text-invalid">{signInError}</p>}
         <p className="mt-4 text-[13px] text-ink-muted">
           <span className="font-medium text-ink">Free for students.</span> No credit card. Nothing reaches a founder without your click.
         </p>

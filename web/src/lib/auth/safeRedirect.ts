@@ -1,13 +1,20 @@
 const origin = 'https://standout.invalid'
 
+function unsafeCharacters(text: string) {
+  return text.includes('\\') || [...text].some((character) => {
+    const code = character.charCodeAt(0)
+    return code < 32 || code === 127
+  })
+}
+
 /** Only preserve destinations inside the protected app. */
 export function safeRedirect(next: string | null | undefined): string {
-  if (!next || !next.startsWith('/') || /[\\\u0000-\u001f\u007f]/.test(next)) return '/app'
+  if (!next || !next.startsWith('/') || unsafeCharacters(next)) return '/app'
   try {
     const url = new URL(next, origin)
     if (url.origin !== origin || next.startsWith('//')) return '/app'
     const pathname = decodeURIComponent(url.pathname)
-    if (pathname.includes('\\') || /[\u0000-\u001f\u007f]/.test(pathname)) return '/app'
+    if (unsafeCharacters(pathname)) return '/app'
     if (pathname === '/app' || pathname.startsWith('/app/')) return url.pathname + url.search + url.hash
   } catch {
     return '/app'

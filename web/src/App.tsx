@@ -1,14 +1,19 @@
 import { lazy, Suspense } from 'react'
-import { BrowserRouter, Route, Routes } from 'react-router'
+import { BrowserRouter, Outlet, Route, Routes } from 'react-router'
 import { AuthProvider } from '@/lib/auth/AuthProvider'
 import { RedirectIfAuthed, RequireAuth } from '@/lib/auth/guards'
 import Landing from '@/pages/Landing'
 
+const ProfileRoute = lazy(() => import('@/lib/profile/ProfileRoute').then((module) => ({ default: module.ProfileRoute })))
+const OnboardingOnly = lazy(() => import('@/lib/profile/ProfileRoute').then((module) => ({ default: module.OnboardingOnly })))
+const RequireCompletedProfile = lazy(() => import('@/lib/profile/ProfileRoute').then((module) => ({ default: module.RequireCompletedProfile })))
 const Login = lazy(() => import('@/pages/Login'))
 const Signup = lazy(() => import('@/pages/Signup'))
 const AuthEmailRequest = lazy(() => import('@/pages/AuthEmailRequest'))
 const AuthEmailAction = lazy(() => import('@/pages/AuthEmailAction'))
 const AuthCallback = lazy(() => import('@/pages/AuthCallback'))
+const Onboarding = lazy(() => import('@/pages/Onboarding'))
+const WorkspaceLayout = lazy(() => import('@/pages/WorkspaceLayout'))
 const AppHome = lazy(() => import('@/pages/AppHome'))
 const AppPreview = lazy(() => import('@/pages/AppPreview'))
 const NotFound = lazy(() => import('@/pages/NotFound'))
@@ -28,7 +33,21 @@ export default function App() {
             <Route path="/auth/confirm" element={<AuthEmailAction key="confirm" kind="confirmation" />} />
             <Route path="/auth/recovery" element={<AuthEmailAction key="recovery" kind="recovery" />} />
             <Route path="/auth/callback" element={<AuthCallback />} />
-            <Route path="/app/*" element={<RequireAuth><AppHome /></RequireAuth>} />
+            <Route path="/app" element={<RequireAuth><Outlet /></RequireAuth>}>
+              <Route element={<ProfileRoute />}>
+                <Route element={<OnboardingOnly />}>
+                  <Route path="onboarding/:step?" element={<Onboarding />} />
+                </Route>
+                <Route element={<RequireCompletedProfile />}>
+                  <Route path="profile/edit/:step?" element={<Onboarding key="profile-edit" editing />} />
+                  <Route element={<WorkspaceLayout />}>
+                    <Route index element={<AppHome />} />
+                    <Route path="profile" element={<AppHome profilePage />} />
+                    <Route path="*" element={<NotFound />} />
+                  </Route>
+                </Route>
+              </Route>
+            </Route>
             <Route path="/preview/app/:screen?" element={<AppPreview />} />
             <Route path="/film/:name" element={<Film />} />
             <Route path="*" element={<NotFound />} />
