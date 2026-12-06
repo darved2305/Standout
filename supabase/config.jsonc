@@ -459,6 +459,12 @@
     }
   },
 
+  // Functions verify the user's token in code (asymmetric signing keys are not covered by verify_jwt).
+  "functions": {
+    "resume-parse": { "verify_jwt": false },
+    "account-delete": { "verify_jwt": false }
+  },
+
   "edge_runtime": {
     "enabled": true,
     // Supported request policies: `oneshot`, `per_worker`.
