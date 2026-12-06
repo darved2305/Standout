@@ -1,0 +1,19 @@
+# Local research and design materials
+/docs/
+/design/
+/design-references/
+/web/design/
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+supabase/.temp/
+supabase/.branches/
+
+# Generated output
+node_modules/
+dist/
+playwright-report/
+test-results/
+.DS_Store
