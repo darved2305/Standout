@@ -65,6 +65,43 @@
   .hairline {
     border: 1px solid var(--color-line);
   }
+  /*
+   * Onboarding spacing. On desktop every value follows the window height, so
+   * a step fits a standard laptop viewport without scrolling. Shorter windows
+   * and phones scroll the page, and the action bar stays pinned to the bottom.
+   */
+  .onboarding {
+    --ob-edge: 20px;
+    --ob-xl: 28px;
+    --ob-lg: 24px;
+    --ob-md: 20px;
+    --ob-sm: 12px;
+    --ob-title: 37px;
+    --ob-card: 64px;
+    --ob-control: 44px;
+    --ob-chip: 36px;
+    --ob-note: 112px;
+  }
+  @media (min-width: 640px) {
+    .onboarding { --ob-edge: 24px; --ob-title: 46px; --ob-card: 72px; }
+  }
+  @media (min-width: 1024px) {
+    .onboarding {
+      --ob-edge: clamp(14px, 2.6dvh, 28px);
+      --ob-xl: clamp(14px, 3.4dvh, 40px);
+      --ob-lg: clamp(12px, 2.4dvh, 28px);
+      --ob-md: clamp(10px, 1.9dvh, 22px);
+      --ob-sm: clamp(6px, 1.1dvh, 12px);
+      --ob-title: clamp(32px, 4.9dvh, 48px);
+      --ob-card: clamp(54px, 7.4dvh, 74px);
+      --ob-control: clamp(38px, 5dvh, 44px);
+      --ob-chip: clamp(30px, 4.1dvh, 36px);
+      --ob-note: clamp(72px, 13dvh, 132px);
+    }
+  }
+  @media (min-width: 1024px) and (max-height: 740px) {
+    .onboarding { --ob-xl: 6px; --ob-lg: 10px; --ob-md: 9px; --ob-sm: 6px; --ob-card: 50px; --ob-chip: 30px; --ob-title: 30px; }
+  }
   .no-scrollbar::-webkit-scrollbar { display: none; }
   .no-scrollbar { scrollbar-width: none; }
 }

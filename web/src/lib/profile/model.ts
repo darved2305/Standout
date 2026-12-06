@@ -4,7 +4,7 @@ export const opportunities = {
   internship: 'Internships',
   first_role: 'First full-time role',
   part_time: 'Part-time work',
-  research: 'Research or apprenticeships',
+  research: 'Research or training',
   exploring: 'Still exploring',
 } as const
 

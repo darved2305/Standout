@@ -369,24 +369,66 @@ test('the default reset link verifies after opening a new tab and never signs in
   await page.waitForURL('**/login?next=*')
 })
 
-test('desktop onboarding fits without an inner scrollbar and uses page scroll at short heights', async (t) => {
+async function onboardingLayout(page) {
+  return page.evaluate(() => ({
+    overflow: document.documentElement.scrollHeight - innerHeight,
+    innerScrollers: [...document.querySelectorAll('body *')].filter((element) => {
+      const { overflowY } = getComputedStyle(element)
+      return /(auto|scroll)/.test(overflowY) && element.scrollHeight > element.clientHeight + 1 && element.tagName !== 'TEXTAREA'
+    }).length,
+  }))
+}
+
+async function inView(locator, height) {
+  const box = await locator.boundingBox()
+  return box.y >= 0 && box.y + box.height <= height
+}
+
+test('every onboarding step fits common laptop windows without scrolling', async (t) => {
   const { page } = await setup(t)
-  await page.setViewportSize({ width: 1280, height: 800 })
+  for (const [width, height] of [[1440, 905], [1280, 720], [1366, 768], [1920, 1080]]) {
+    await page.setViewportSize({ width, height })
+    await page.goto(app + (width === 1440 ? '/login' : '/app/onboarding/goals'))
+    if (width === 1440) await login(page)
+    await page.waitForURL('**/app/onboarding/goals')
+    await page.getByRole('heading', { name: 'What’s next for you?' }).waitFor()
+    if (width === 1440) await page.getByText('Internships', { exact: true }).click()
+    for (const [step, action] of [['goals', 'Continue'], ['background', 'Continue'], ['review', 'Open workspace']]) {
+      await page.waitForURL(`**/app/onboarding/${step}`)
+      await page.locator('h1').waitFor()
+      const layout = await onboardingLayout(page)
+      assert.equal(layout.overflow, 0, `${step} scrolls by ${layout.overflow}px at ${width}x${height}`)
+      assert.equal(layout.innerScrollers, 0, `${step} has an inner scrollbar at ${width}x${height}`)
+      const button = page.getByRole('button', { name: action, exact: true })
+      assert(await inView(button, height), `${action} is cut off at ${width}x${height}`)
+      if (step === 'review') break
+      await button.click()
+    }
+    await page.goto(app + '/app/onboarding/goals')
+  }
+})
+
+test('short desktop windows scroll the page with the action bar pinned', async (t) => {
+  const { page } = await setup(t)
+  await page.setViewportSize({ width: 1280, height: 540 })
   await page.goto(app + '/login')
   await login(page)
   await page.waitForURL('**/app/onboarding/goals')
   await page.getByText('Internships', { exact: true }).click()
   const continueButton = page.getByRole('button', { name: 'Continue', exact: true })
-  const visibleButton = await continueButton.boundingBox()
-  assert(visibleButton.y + visibleButton.height <= 800, 'Continue should be visible on desktop')
+  const layout = await onboardingLayout(page)
+  assert(layout.overflow > 0, 'the page should be taller than a 540px window')
+  assert.equal(layout.innerScrollers, 0)
+  assert(await inView(continueButton, 540), 'Continue stays visible before scrolling')
 
-  await page.setViewportSize({ width: 1280, height: 540 })
   const preview = page.locator('aside')
   const previewTop = await preview.evaluate((panel) => panel.getBoundingClientRect().top)
-  await continueButton.scrollIntoViewIfNeeded()
-  assert(await page.evaluate(() => window.scrollY > 0))
-  assert.equal(await page.locator('main').evaluate((main) => main.scrollTop), 0)
-  assert.equal(await preview.evaluate((panel) => panel.getBoundingClientRect().top), previewTop)
+  await page.mouse.move(300, 300)
+  await page.mouse.wheel(0, 1200)
+  await page.waitForFunction(() => window.scrollY > 0)
+  assert(await inView(continueButton, 540), 'Continue stays visible after scrolling')
+  const previewShift = Math.abs(await preview.evaluate((panel) => panel.getBoundingClientRect().top) - previewTop)
+  assert(previewShift < 1, `the photo panel should stay pinned, moved ${previewShift}px`)
 
   await continueButton.click()
   await page.waitForURL('**/app/onboarding/background')
@@ -394,14 +436,20 @@ test('desktop onboarding fits without an inner scrollbar and uses page scroll at
   assert.equal(await page.evaluate(() => window.scrollY), 0)
 })
 
-test('mobile onboarding scrolls as a normal page', async (t) => {
+test('mobile onboarding scrolls as a normal page with Continue in reach', async (t) => {
   const { page } = await setup(t, { mobile: true })
-  await page.setViewportSize({ width: 390, height: 700 })
+  await page.setViewportSize({ width: 360, height: 640 })
   await page.goto(app + '/login')
   await login(page)
   await page.waitForURL('**/app/onboarding/goals')
-  await page.getByRole('button', { name: 'Continue', exact: true }).scrollIntoViewIfNeeded()
-  assert(await page.evaluate(() => window.scrollY > 0))
-  assert.equal(await page.locator('main').evaluate((main) => main.scrollTop), 0)
+  const layout = await onboardingLayout(page)
+  assert(layout.overflow > 0)
+  assert.equal(layout.innerScrollers, 0)
   assert.equal(await page.locator('aside').isVisible(), false)
+  const continueButton = page.getByRole('button', { name: 'Continue', exact: true })
+  assert(await inView(continueButton, 640))
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  assert(await page.evaluate(() => window.scrollY > 0))
+  assert(await inView(continueButton, 640))
+  assert(await page.getByLabel('Anything more specific? (optional)').isVisible())
 })
