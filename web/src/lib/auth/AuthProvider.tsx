@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { AuthError, Session } from '@supabase/supabase-js'
-import { supabase } from './client'
+import { getRecoveryClient, supabase } from './client'
 import { rememberDestination } from './safeRedirect'
 
 type Result = { ok: true } | { ok: false; message: string; invalidCredentials?: boolean }
@@ -87,8 +87,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return { ok: true }
     },
     async sendReset(email, captchaToken) {
-      if (!supabase) return notConnected
-      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      const client = getRecoveryClient()
+      if (!client) return notConnected
+      const { error } = await client.auth.resetPasswordForEmail(email, {
         redirectTo: redirect('/auth/recovery'),
         captchaToken,
       })

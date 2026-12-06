@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router'
 import { Button, ButtonLink } from '@/components/ui/Button'
 import { Field } from '@/components/ui/Input'
 import { useAuth } from '@/lib/auth/AuthProvider'
-import { createRecoveryClient, supabase } from '@/lib/auth/client'
+import { getRecoveryClient, supabase } from '@/lib/auth/client'
 import { takeDestination } from '@/lib/auth/safeRedirect'
 import { fieldErrors, recoverySchema } from '@/lib/auth/validation'
 import { AuthLayout, FormAlert } from './AuthLayout'
@@ -12,16 +12,22 @@ export default function AuthEmailAction({ kind }: { kind: 'recovery' | 'confirma
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const { session, signOut } = useAuth()
-  const [token] = useState(() => params.get('token_hash') ?? '')
+  const [credential] = useState(() => {
+    const token = params.get('token_hash')
+    const code = params.get('code')
+    if (token && /^[A-Za-z0-9_-]{24,256}$/.test(token)) return { kind: 'token' as const, value: token }
+    if (code && /^[A-Za-z0-9_-]{8,256}$/.test(code)) return { kind: 'code' as const, value: code }
+    return null
+  })
   const [status, setStatus] = useState<'start' | 'invalid' | 'password' | 'done'>(() =>
-    /^[A-Za-z0-9_-]{24,256}$/.test(token) ? 'start' : 'invalid',
+    credential ? 'start' : 'invalid',
   )
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [revocationFailed, setRevocationFailed] = useState(false)
   const recoveryUser = useRef<string>(undefined)
-  const recoveryClient = useRef<ReturnType<typeof createRecoveryClient>>(null)
+  const recoveryClient = useRef<ReturnType<typeof getRecoveryClient>>(null)
   const recovery = kind === 'recovery'
   const title = status === 'invalid' ? 'This link is no longer valid'
     : status === 'done' ? 'Password updated'
@@ -36,17 +42,20 @@ export default function AuthEmailAction({ kind }: { kind: 'recovery' | 'confirma
   useEffect(() => { document.title = `${title} | Standout` }, [title])
 
   async function verify() {
-    if (pending) return
+    if (pending || !credential) return
     setError('')
-    if (recovery) recoveryClient.current ??= createRecoveryClient()
+    if (recovery) recoveryClient.current ??= getRecoveryClient()
     const client = recovery ? recoveryClient.current : supabase
     if (!client) return setError('Account services are unavailable. Try again later.')
     setPending(true)
-    const { data, error: failure } = await client.auth.verifyOtp({
-      token_hash: token, type: recovery ? 'recovery' : 'email',
-    })
+    const { data, error: failure } = credential.kind === 'code'
+      ? await client.auth.exchangeCodeForSession(credential.value)
+      : await client.auth.verifyOtp({ token_hash: credential.value, type: recovery ? 'recovery' : 'email' })
     setPending(false)
     if (failure) {
+      if (failure.code === 'pkce_code_verifier_not_found') {
+        return setError('Open this link in the browser where you requested it, or request a fresh link.')
+      }
       if (failure.status === 429) return setError('Too many attempts. Wait a minute and try again.')
       if (!failure.status || failure.status >= 500) return setError('We couldn’t connect. Try again.')
       return setStatus('invalid')

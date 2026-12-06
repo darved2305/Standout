@@ -117,7 +117,7 @@ async function setup(t, options = {}) {
         if (payload.password !== state.password) return fail('invalid_credentials')
       } else if (grant === 'pkce') {
         state.exchanges.push(payload)
-        if (payload.auth_code !== 'test-google-code') return fail('bad_code_verifier')
+        if (!['test-google-code', 'test-confirmation-code', 'test-recovery-code'].includes(payload.auth_code)) return fail('bad_code_verifier')
       }
       return send(makeSession())
     }
@@ -334,5 +334,37 @@ test('rejected credentials and expired links leave the workspace protected', asy
   await page.getByRole('button', { name: 'Continue', exact: true }).click()
   await page.getByRole('heading', { name: 'This link is no longer valid' }).waitFor()
   await page.goto(app + '/app/profile')
+  await page.waitForURL('**/login?next=*')
+})
+
+test('the default confirmation link works in another tab of the signup browser', async (t) => {
+  const { page, state } = await setup(t)
+  await page.goto(app + '/signup')
+  await page.getByLabel('Your name').fill('Avery')
+  await page.getByLabel('Email', { exact: true }).fill(email)
+  await page.getByLabel('Password', { exact: true }).fill(password)
+  await page.getByRole('button', { name: 'Create account with email' }).click()
+  await page.getByRole('heading', { name: 'Check your inbox' }).waitFor()
+  const callback = await page.context().newPage()
+  await callback.goto(app + '/auth/confirm?code=test-confirmation-code')
+  await callback.getByRole('button', { name: 'Confirm email' }).click()
+  await callback.waitForURL('**/app/onboarding/goals')
+  assert.equal(state.exchanges[0].auth_code, 'test-confirmation-code')
+  assert(state.exchanges[0].code_verifier.length >= 43)
+})
+
+test('the default reset link verifies after opening a new tab and never signs into the workspace', async (t) => {
+  const { page, state } = await setup(t)
+  await page.goto(app + '/forgot-password')
+  await page.getByLabel('Email', { exact: true }).fill(email)
+  await page.getByRole('button', { name: 'Send reset link' }).click()
+  await page.getByRole('heading', { name: 'Check your inbox' }).waitFor()
+  const callback = await page.context().newPage()
+  await callback.goto(app + '/auth/recovery?code=test-recovery-code')
+  await callback.getByRole('button', { name: 'Continue', exact: true }).click()
+  await callback.getByRole('heading', { name: 'Choose a new password' }).waitFor()
+  assert.equal(state.exchanges[0].auth_code, 'test-recovery-code')
+  assert(state.exchanges[0].code_verifier.length >= 43)
+  await page.goto(app + '/app')
   await page.waitForURL('**/login?next=*')
 })
