@@ -10,7 +10,10 @@
     "preview": "vite preview",
     "screenshots": "node scripts/screenshots.mjs",
     "films": "node scripts/record-films.mjs",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/accounts.test.mjs ../supabase/functions/_shared/resume/resume.test.ts",
+    "test:live": "node --test --test-concurrency=1 tests/*.live.test.mjs",
+    "test:db": "bash ../supabase/tests/run-local.sh",
+    "fixtures": "node scripts/make-resume-fixtures.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",
@@ -18,7 +21,9 @@
     "@supabase/supabase-js": "^2.120.0",
     "clsx": "^2.1.1",
     "lucide-react": "^1.87.0",
+    "mammoth": "1.13.0",
     "motion": "^15.0.1",
+    "pdfjs-dist": "6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router": "^8.5.3",

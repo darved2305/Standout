@@ -29,7 +29,12 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react(), tailwindcss()],
     resolve: {
-      alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
+      alias: {
+        '@': fileURLToPath(new URL('./src', import.meta.url)),
+        // Resume rules shared with the Supabase functions, so the browser and the server agree.
+        '@shared': fileURLToPath(new URL('../supabase/functions/_shared', import.meta.url)),
+      },
     },
+    server: { fs: { allow: ['.', '../supabase/functions/_shared'] } },
   }
 })
