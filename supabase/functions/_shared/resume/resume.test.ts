@@ -4,6 +4,7 @@ import { parseResumeDate, parseSpan } from './dates.ts'
 import { findPhones, linkKind, normalizePhone, normalizeUrl } from './contacts.ts'
 import { finalizeResume } from './finalize.ts'
 import { heuristicResume } from './heuristic.ts'
+import { safeText } from './text.ts'
 
 const now = new Date('2026-12-06T00:00:00Z')
 
@@ -123,4 +124,14 @@ test('the rule-based reader fills sections and contacts without a model', () => 
   assert(resume.experience[0]?.highlights.length === 1)
   assert(resume.projects.length === 1)
   assert(report.stats.placed_lines >= 10)
+})
+
+test('text that Postgres or the model cannot handle is cleaned, real characters are kept', () => {
+  assert.equal(safeText('Arj\u0000un\u0007 Patil'), 'Arjun Patil')
+  assert.equal(safeText('bad \ud83d half'), 'bad  half')
+  assert.equal(safeText('Rocket \u{1F680} अर्जुन'), 'Rocket \u{1F680} अर्जुन')
+  assert.equal(safeText('line one\nline\ttwo'), 'line one\nline\ttwo')
+  const { resume } = finalizeResume({ basics: { name: 'Arj\u0000un' } }, { text: 'Arj\u0000un\nSkills' }, now)
+  assert.equal(resume.basics.name, 'Arjun')
+  assert.doesNotThrow(() => JSON.parse(JSON.stringify(resume)))
 })

@@ -24,6 +24,11 @@ export class NoCapacityError extends Error {
   constructor(readonly waitMs: number) { super('No model capacity right now') }
 }
 
+/** Every model answered, but none produced usable output for this input. */
+export class ModelOutputError extends Error {
+  constructor() { super('No model produced usable output') }
+}
+
 type Key = { id: string; secret: string }
 let keys: Key[] | undefined
 
@@ -95,6 +100,7 @@ export async function complete(ctx: CallContext, models: ModelSpec[], messages: 
   if (!available.length) throw new Error('GROQ_API_KEYS is not configured')
   const promptEstimate = estimateTokens(messages) + (options.schema ? Math.ceil(JSON.stringify(options.schema.schema).length / 3.6) : 0)
   let shortestWait = Infinity
+  let lastFailure: 'capacity' | 'invalid' | 'transient' = 'capacity'
 
   for (const spec of models) {
     let transientFailures = 0
@@ -110,6 +116,7 @@ export async function complete(ctx: CallContext, models: ModelSpec[], messages: 
       if (reserveError) throw new Error(`Budget reservation failed: ${reserveError.message}`)
       if (!reservation.key_id) {
         shortestWait = Math.min(shortestWait, reservation.wait_ms)
+        lastFailure = 'capacity'
         // Wait for the budget to refill only if that still leaves time to do the work.
         if (reservation.wait_ms + 15000 < remaining && reservation.wait_ms <= 20000) {
           await record(ctx, { model: spec.model, outcome: 'no_capacity', error: `waiting ${reservation.wait_ms}ms` })
@@ -140,6 +147,7 @@ export async function complete(ctx: CallContext, models: ModelSpec[], messages: 
         const timedOut = failure instanceof DOMException && (failure.name === 'TimeoutError' || failure.name === 'AbortError')
         await record(ctx, { model: spec.model, key_id: key.id, outcome: timedOut ? 'timeout' : 'network_error', latency_ms: Date.now() - started, error: String(failure).slice(0, 500) })
         log('warn', 'llm_call_failed', { request_id: ctx.requestId, model: spec.model, key_id: key.id, reason: timedOut ? 'timeout' : 'network' })
+        lastFailure = 'transient'
         if (++transientFailures > 2) break
         await sleep(jitter(transientFailures))
         continue
@@ -159,31 +167,42 @@ export async function complete(ctx: CallContext, models: ModelSpec[], messages: 
 
       const latency = Date.now() - started
       const body = await response.text()
-      let parsed: { choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number }; error?: { message?: string; code?: string } } = {}
+      let parsed: { choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number }; error?: { message?: string; code?: string; failed_generation?: string } } = {}
       try { parsed = JSON.parse(body) } catch { /* reported below */ }
       const usage = { prompt_tokens: parsed.usage?.prompt_tokens ?? null, completion_tokens: parsed.usage?.completion_tokens ?? null }
 
       if (response.status === 429) {
         await record(ctx, { model: spec.model, key_id: key.id, outcome: 'rate_limited', http_status: 429, latency_ms: latency, error: parsed.error?.message?.slice(0, 500) })
         log('info', 'llm_rate_limited', { request_id: ctx.requestId, model: spec.model, key_id: key.id, retry_after_ms: retryAfter })
+        lastFailure = 'capacity'
         continue
       }
       if (response.status >= 500) {
         await record(ctx, { model: spec.model, key_id: key.id, outcome: 'provider_error', http_status: response.status, latency_ms: latency, error: body.slice(0, 500) })
+        lastFailure = 'transient'
         if (++transientFailures > 2) break
         await sleep(jitter(transientFailures))
         continue
+      }
+      // Strict mode sometimes rejects output that is valid JSON (for example a value it could not encode).
+      // The raw generation comes back in the error; the caller's validation decides whether it is usable.
+      const salvaged = response.status === 400 && typeof parsed.error?.failed_generation === 'string' && options.validate?.(parsed.error.failed_generation)
+      if (salvaged) {
+        await record(ctx, { model: spec.model, key_id: key.id, outcome: 'ok', http_status: 400, latency_ms: latency, error: 'used failed_generation after a strict-mode rejection' })
+        return { content: parsed.error!.failed_generation!, model: spec.model, promptTokens: null, completionTokens: null }
       }
       const content = parsed.choices?.[0]?.message?.content ?? ''
       if (!response.ok || !content || (options.validate && !options.validate(content))) {
         // A 400 (for example output that failed the schema) won't succeed on retry with the same model.
         await record(ctx, { model: spec.model, key_id: key.id, outcome: 'invalid_output', http_status: response.status, latency_ms: latency, ...usage, error: (parsed.error?.message ?? 'empty or invalid output').slice(0, 500) })
         log('warn', 'llm_invalid_output', { request_id: ctx.requestId, model: spec.model, status: response.status, code: parsed.error?.code })
+        lastFailure = 'invalid'
         break
       }
       await record(ctx, { model: spec.model, key_id: key.id, outcome: 'ok', http_status: response.status, latency_ms: latency, ...usage })
       return { content, model: spec.model, promptTokens: usage.prompt_tokens, completionTokens: usage.completion_tokens }
     }
   }
+  if (lastFailure === 'invalid') throw new ModelOutputError()
   throw new NoCapacityError(Number.isFinite(shortestWait) ? shortestWait : 5000)
 }

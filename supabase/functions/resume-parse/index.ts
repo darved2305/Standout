@@ -1,10 +1,11 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { z } from 'npm:zod@4'
-import { complete, NoCapacityError, type Message, type ModelSpec } from '../_shared/llm.ts'
+import { complete, ModelOutputError, NoCapacityError, type Message, type ModelSpec } from '../_shared/llm.ts'
 import { log } from '../_shared/log.ts'
 import { fileUnplaced, finalizeResume, headingsFor, mergeRaw } from '../_shared/resume/finalize.ts'
 import { heuristicResume } from '../_shared/resume/heuristic.ts'
 import { rawResumeJsonSchema } from '../_shared/resume/schema.ts'
+import { safeText } from '../_shared/resume/text.ts'
 
 /**
  * POST /functions/v1/resume-parse
@@ -37,7 +38,24 @@ const recoveryModels: ModelSpec[] = [
   { model: 'openai/gpt-oss-20b', reasoning: 'low' },
   { model: 'qwen/qwen3.8-27b' },
 ]
-const isJson = (content: string) => { try { JSON.parse(content); return true } catch { return false } }
+
+/** A model answer must hold real content in proportion to the document, not an empty shell. */
+function filledValues(value: unknown): number {
+  if (typeof value === 'string') return /[\p{L}\p{N}]/u.test(value) ? 1 : 0
+  if (Array.isArray(value)) return value.reduce((sum: number, item) => sum + filledValues(item), 0)
+  if (value && typeof value === 'object') return Object.entries(value).reduce((sum, [key, item]) => sum + (key === 'document_kind' || key === 'employment_type' || key === 'kind' ? 0 : filledValues(item)), 0)
+  return 0
+}
+function usefulFor(text: string, minimum?: number) {
+  const lines = text.split('\n').filter((line) => /[\p{L}\p{N}]{3}/u.test(line)).length
+  const need = minimum ?? Math.max(1, Math.min(6, Math.ceil(lines / 4)))
+  return (content: string) => {
+    try {
+      const value = JSON.parse(content)
+      return value?.document_kind === 'not_resume' || filledValues(value) >= need
+    } catch { return false }
+  }
+}
 
 const mimeTypes = {
   'application/pdf': 'pdf',
@@ -177,6 +195,9 @@ async function handle(request: Request, requestId: string): Promise<Response> {
   }
   timings.verify_ms = Date.now() - hashStarted
 
+  // The hash covers the bytes as sent; from here on, drop characters that can't be stored or modelled.
+  body.text = safeText(body.text)
+  body.links = body.links.map(safeText)
   const hasText = meaningfulLength(body.text) >= 20
   if (!hasText && body.images.length === 0) {
     throw new HttpError(422, 'no_text', 'We couldn’t find any text in this file. Try a different file or paste your resume.')
@@ -211,7 +232,16 @@ async function handle(request: Request, requestId: string): Promise<Response> {
       method = 'vision'
       const visionStarted = Date.now()
       const messages: Message[] = [{ role: 'user', content: [{ type: 'text', text: VISION_PROMPT }, ...body.images.map((url) => ({ type: 'image_url' as const, image_url: { url } }))] }]
-      const result = await complete({ ...ctx, purpose: 'resume_ocr' }, visionModels, messages, { maxOutputTokens: 4000, timeoutMs: 60000, validate: (content) => meaningfulLength(content) >= 20 })
+      let result
+      try {
+        result = await complete({ ...ctx, purpose: 'resume_ocr' }, visionModels, messages, { maxOutputTokens: 4000, timeoutMs: 60000, validate: (content) => meaningfulLength(content) >= 20 })
+        result.content = safeText(result.content)
+      } catch (failure) {
+        if (failure instanceof ModelOutputError && !hasText) throw new HttpError(422, 'no_text', 'We couldn’t read any text in this file. Try a clearer scan, or paste your resume.')
+        if (failure instanceof NoCapacityError && !hasText) throw new HttpError(503, 'busy', 'Reading scanned resumes is busy right now. Try again in a minute.', failure.waitMs)
+        if (!hasText) throw failure
+        result = { content: body.text, model: '' }
+      }
       sourceText = result.content
       timings.vision_ms = Date.now() - visionStarted
     }
@@ -229,14 +259,13 @@ async function handle(request: Request, requestId: string): Promise<Response> {
         schema: { name: 'resume', schema: rawResumeJsonSchema },
         maxOutputTokens: 6000,
         timeoutMs: 70000,
-        validate: isJson,
+        validate: usefulFor(documentText),
       })
       raw = JSON.parse(result.content)
       model = result.model
     } catch (failure) {
-      if (!(failure instanceof NoCapacityError) && !(failure instanceof Error && /GROQ_API_KEYS/.test(failure.message))) throw failure
+      if (!(failure instanceof NoCapacityError) && !(failure instanceof ModelOutputError) && !(failure instanceof Error && /GROQ_API_KEYS/.test(failure.message))) throw failure
       log('warn', 'resume_parse_rules_fallback', { request_id: requestId, document_id: documentId, reason: (failure as Error).message })
-      if (method === 'vision' && meaningfulLength(sourceText) < 20) throw new HttpError(503, 'busy', 'Reading scanned resumes is busy right now. Try again in a minute.', (failure as NoCapacityError).waitMs ?? 30000)
       method = 'rules'
       raw = heuristicResume(sourceText)
     }
@@ -262,7 +291,7 @@ async function handle(request: Request, requestId: string): Promise<Response> {
         const extra = await complete({ ...ctx, purpose: 'resume_recover' }, recoveryModels, [
           { role: 'system', content: SYSTEM_PROMPT },
           { role: 'user', content: `These lines from a resume were not placed yet. They are grouped under the section heading they appeared under. Place every line in the schema. Copy the line text only, never the section labels. Leave all other fields empty.\n<<<LINES\n${listing}\nLINES>>>` },
-        ], { schema: { name: 'resume', schema: rawResumeJsonSchema }, maxOutputTokens: 3000, timeoutMs: 30000, validate: isJson })
+        ], { schema: { name: 'resume', schema: rawResumeJsonSchema }, maxOutputTokens: 3000, timeoutMs: 30000, validate: usefulFor(listing, 1) })
         raw = mergeRaw(raw, JSON.parse(extra.content))
         ;({ resume, report } = finalizeResume(raw, { text: sourceText, links: body.links }))
         recovered = missed - report.unplaced.length

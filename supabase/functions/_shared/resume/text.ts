@@ -5,9 +5,18 @@ const dashes = /[\u2010-\u2015\u2212]/g
 const quotes = /[\u2018\u2019\u201a\u201b\u2032]/g
 const doubleQuotes = /[\u201c\u201d\u201e\u201f\u2033]/g
 
+// Control characters other than tab and newline. Postgres jsonb also rejects \u0000.
+const controls = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g
+
+/** Remove characters that can't be stored or shown: control codes and unpaired surrogate halves. */
+export function safeText(value: string): string {
+  const wellFormed = (value as { toWellFormed?: () => string }).toWellFormed?.() ?? value.replace(/[\ud800-\udfff]/g, '\ufffd')
+  return wellFormed.replace(/\ufffd/g, '').replace(controls, '')
+}
+
 /** Readable cleanup: keeps punctuation and case, fixes the characters PDFs mangle. */
 export function cleanText(value: string): string {
-  return value
+  return safeText(value)
     .normalize('NFKC')
     .replace(invisible, '')
     .replace(dashes, '-')
