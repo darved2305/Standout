@@ -93,7 +93,7 @@ export default function DataMethod() {
             </div>
             <div>
               <h2 className="font-semibold">What it costs per 1,000 founders</h2>
-              <p className="mt-2 text-ink-muted"><strong className="text-ink">₹0.</strong> Every step uses free, open tools: public pages, DNS and SMTP. The only requirement is a network that allows outbound port 25 (cloud hosts block it, so this runs on a laptop). Expect about 7 seconds of machine time per founder, so 1,000 takes under two hours.</p>
+              <p className="mt-2 text-ink-muted"><strong className="text-ink">₹0.</strong> Every step uses free, open tools: public pages, DNS and SMTP. The only requirement is a network that allows outbound port 25 (cloud hosts block it, so this runs on a laptop). Measured on 450 founders: 13 minutes, under 2 seconds each, so 1,000 founders take about half an hour.</p>
               <h2 className="mt-4 font-semibold">What it can’t do</h2>
               <ul className="mt-2 list-disc space-y-1 pl-5 text-ink-muted">
                 <li>Catch-all domains stay “risky”. Paid verifiers can’t resolve those either.</li>
