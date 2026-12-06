@@ -241,12 +241,94 @@ begin
   if (select public from storage.buckets where id = 'resumes') then raise exception 'The resume bucket is public'; end if;
 end $$;
 
+/* Startups, founders and email findings: students read, only the server writes - */
+insert into public.startups (id, source, source_id, slug, name, status) values
+  ('20000000-0000-4000-8000-000000000001', 'yc', 'a', 'acme', 'Acme', 'active'),
+  ('20000000-0000-4000-8000-000000000002', 'yc', 'b', 'gone', 'Gone', 'acquired'),
+  ('20000000-0000-4000-8000-000000000003', 'yc', 'c', 'other', 'Other', 'active');
+insert into public.startup_founders (id, startup_id, source_id, full_name, is_active) values
+  ('30000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', 'f1', 'Asha Rao', true),
+  ('30000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000001', 'f2', 'Left Founder', false),
+  ('30000000-0000-4000-8000-000000000003', '20000000-0000-4000-8000-000000000002', 'f3', 'Gone Founder', true),
+  ('30000000-0000-4000-8000-000000000004', '20000000-0000-4000-8000-000000000003', 'f4', 'Other Founder', true);
+insert into public.startup_jobs (startup_id, source, external_id, title, url, closed_at) values
+  ('20000000-0000-4000-8000-000000000001', 'yc', '1', 'Open role', 'https://example.com/1', null),
+  ('20000000-0000-4000-8000-000000000001', 'yc', '2', 'Closed role', 'https://example.com/2', now());
+insert into public.founder_emails (founder_id, email, status, confidence, method, is_best) values
+  ('30000000-0000-4000-8000-000000000001', 'asha@acme.in', 'verified', 0.9, 'smtp', true),
+  ('30000000-0000-4000-8000-000000000001', 'asha.rao@acme.in', 'invalid', 0, 'smtp', false);
+
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+set local role authenticated;
+do $$
+begin
+  if (select count(*) from public.startups) <> 2 then raise exception 'Students must see exactly the active startups'; end if;
+  if (select count(*) from public.startup_founders) <> 2 then raise exception 'Students must see only current founders of active startups'; end if;
+  if (select count(*) from public.startup_jobs) <> 1 then raise exception 'Students must see only open roles'; end if;
+  if (select count(*) from public.founder_emails) <> 1 or (select email from public.founder_emails) <> 'asha@acme.in' then raise exception 'Students must see only the best address'; end if;
+  begin update public.startups set name = 'Hacked'; raise exception 'Student changed a startup'; exception when insufficient_privilege then null; end;
+  begin insert into public.startup_jobs (startup_id, source, external_id, title, url) values ('20000000-0000-4000-8000-000000000001', 'yc', '9', 'Fake', 'https://x.com/'); raise exception 'Student added a role'; exception when insufficient_privilege then null; end;
+  begin update public.founder_emails set status = 'verified'; raise exception 'Student changed an email finding'; exception when insufficient_privilege then null; end;
+  begin perform 1 from public.sync_runs; raise exception 'Student read the sync log'; exception when insufficient_privilege then null; end;
+  begin perform 1 from public.email_domains; raise exception 'Student read the domain table'; exception when insufficient_privilege then null; end;
+end $$;
+
+/* Outreach: students write drafts, only the server marks things sent ------------ */
+do $$
+declare mine uuid;
+begin
+  insert into public.outreach (startup_id, founder_id, subject, body) values ('20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001', 'Hello', 'Hi Asha') returning id into mine;
+  if (select user_id from public.outreach where id = mine) <> '10000000-0000-4000-8000-000000000002' then raise exception 'Outreach is not owned by its author'; end if;
+  begin insert into public.outreach (startup_id, founder_id) values ('20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001'); raise exception 'Two outreach rows for one founder'; exception when unique_violation then null; end;
+  begin insert into public.outreach (user_id, startup_id, founder_id) values ('10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000004'); raise exception 'Wrote outreach as someone else'; exception when insufficient_privilege or foreign_key_violation then null; end;
+  begin insert into public.outreach (startup_id, founder_id) values ('20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000004'); raise exception 'Founder from another startup accepted'; exception when foreign_key_violation then null; end;
+  begin insert into public.outreach (startup_id, founder_id, stage) values ('20000000-0000-4000-8000-000000000003', '30000000-0000-4000-8000-000000000004', 'sent'); raise exception 'Started outreach as sent'; exception when insufficient_privilege then null; end;
+  begin update public.outreach set subject = E'two\nlines' where id = mine; raise exception 'Newline in subject'; exception when check_violation then null; end;
+  begin update public.outreach set stage = 'sent' where id = mine; raise exception 'Student marked a draft sent'; exception when insufficient_privilege then null; end;
+  begin update public.outreach set stage = 'replied' where id = mine; raise exception 'Draft skipped the send'; exception when insufficient_privilege then null; end;
+  begin update public.outreach set to_email = 'ceo@acme.in' where id = mine; raise exception 'Student set the recipient'; exception when insufficient_privilege then null; end;
+  begin update public.outreach set test_sent_at = now() where id = mine; raise exception 'Student faked a send'; exception when insufficient_privilege then null; end;
+  update public.outreach set subject = 'New subject', body = 'New body, edited' where id = mine;
+  if (select subject from public.outreach where id = mine) <> 'New subject' then raise exception 'Draft edit lost'; end if;
+  begin insert into public.outreach (startup_id, founder_id, subject) values ('20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001', repeat('x', 201)); raise exception 'Long subject'; exception when check_violation or unique_violation then null; end;
+end $$;
+
+reset role;
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+set local role service_role;
+update public.outreach set stage = 'sent', to_email = 'asha@acme.in', test_sent_at = now();
+reset role;
+
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+set local role authenticated;
+do $$
+begin
+  begin update public.outreach set body = 'Rewritten after sending'; raise exception 'Edited a sent email'; exception when insufficient_privilege then null; end;
+  update public.outreach set stage = 'replied', reply_text = 'Sounds good', next_action = 'Book a call', next_action_due = current_date + 2;
+  update public.outreach set stage = 'call';
+  if (select stage from public.outreach) <> 'call' then raise exception 'Student could not move their own pipeline'; end if;
+end $$;
+
+reset role;
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+set local role authenticated;
+do $$
+begin
+  if exists (select 1 from public.outreach) then raise exception 'Another student''s outreach is visible'; end if;
+  update public.outreach set stage = 'closed';
+  if (select stage from public.outreach where user_id = '10000000-0000-4000-8000-000000000002') <> 'call' then raise exception 'Changed another student''s outreach'; end if;
+  delete from public.outreach;
+end $$;
+reset role;
+do $$ begin if not exists (select 1 from public.outreach) then raise exception 'Deleted another student''s outreach'; end if; end $$;
+
 /* Deleting an account removes its data ------------------------------------- */
 do $$
 begin
   delete from auth.users where id = '10000000-0000-4000-8000-000000000001';
   if exists (select 1 from public.resume_documents where user_id = '10000000-0000-4000-8000-000000000001')
-    or exists (select 1 from public.candidate_profiles where user_id = '10000000-0000-4000-8000-000000000001') then
+    or exists (select 1 from public.candidate_profiles where user_id = '10000000-0000-4000-8000-000000000001')
+    or exists (select 1 from public.outreach where user_id = '10000000-0000-4000-8000-000000000001') then
     raise exception 'Account deletion left data behind';
   end if;
 end $$;
