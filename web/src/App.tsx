@@ -16,6 +16,7 @@ const Onboarding = lazy(() => import('@/pages/Onboarding'))
 const WorkspaceLayout = lazy(() => import('@/pages/WorkspaceLayout'))
 const AppHome = lazy(() => import('@/pages/AppHome'))
 const AppPreview = lazy(() => import('@/pages/AppPreview'))
+const Settings = lazy(() => import('@/pages/Settings'))
 const NotFound = lazy(() => import('@/pages/NotFound'))
 const Film = lazy(() => import('@/pages/Film'))
 
@@ -43,6 +44,7 @@ export default function App() {
                   <Route element={<WorkspaceLayout />}>
                     <Route index element={<AppHome />} />
                     <Route path="profile" element={<AppHome profilePage />} />
+                    <Route path="settings" element={<Settings />} />
                     <Route path="*" element={<NotFound />} />
                   </Route>
                 </Route>

@@ -1,27 +1,49 @@
-import { Home, UserRound } from 'lucide-react'
+import { Home, Settings, UserRound } from 'lucide-react'
 import { Link, NavLink, Outlet } from 'react-router'
 import { Logo } from '@/brand/Logo'
 import { SignOutButton } from '@/components/ui/SignOutButton'
+import { accountPhoto, UserAvatar } from '@/components/ui/UserAvatar'
+import { useAuth } from '@/lib/auth/AuthProvider'
+import { useCandidateProfile } from '@/lib/profile/context'
 import { cn } from '@/lib/cn'
 
+const nav = [
+  { to: '/app', label: 'Home', icon: Home, end: true },
+  { to: '/app/profile', label: 'Profile', icon: UserRound, end: false },
+  { to: '/app/settings', label: 'Settings', icon: Settings, end: false },
+]
+
+const linkClass = ({ isActive }: { isActive: boolean }) =>
+  cn('flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors', isActive ? 'bg-surface text-ink' : 'text-ink-muted hover:bg-surface hover:text-ink')
+
 export default function WorkspaceLayout() {
+  const { session } = useAuth()
+  const { profile } = useCandidateProfile()
+  const name = profile?.display_name || session?.user.email || ''
   return (
-    <div className="min-h-dvh bg-surface-app">
-      <header className="border-b border-line bg-canvas">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 px-5 py-3 sm:px-8">
-          <Link to="/app" aria-label="Standout workspace" className="mr-auto"><Logo /></Link>
-          <nav aria-label="Workspace" className="order-last mt-2 flex basis-full gap-2 sm:order-none sm:mt-0 sm:basis-auto">
-            <NavLink end to="/app" className={({ isActive }) => cn('flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium', isActive ? 'bg-surface text-ink' : 'text-ink-muted hover:bg-surface')}>
-              <Home className="size-4" aria-hidden /> Home
-            </NavLink>
-            <NavLink to="/app/profile" className={({ isActive }) => cn('flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium', isActive ? 'bg-surface text-ink' : 'text-ink-muted hover:bg-surface')}>
-              <UserRound className="size-4" aria-hidden /> Profile
-            </NavLink>
-          </nav>
+    <div className="min-h-dvh bg-surface-app lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
+      <aside className="sticky top-0 z-20 border-b border-line bg-canvas lg:flex lg:h-dvh lg:flex-col lg:border-b-0 lg:border-r">
+        <div className="flex items-center justify-between gap-3 px-5 py-3 lg:px-4 lg:py-5">
+          <Link to="/app" aria-label="Standout workspace"><Logo /></Link>
+          <div className="lg:hidden"><SignOutButton /></div>
+        </div>
+        <nav aria-label="Workspace" className="flex gap-1 overflow-x-auto px-3 pb-2 lg:flex-1 lg:flex-col lg:pb-0">
+          {nav.map(({ to, label, icon: Icon, end }) => (
+            <NavLink key={to} to={to} end={end} className={linkClass}><Icon className="size-4" aria-hidden /> {label}</NavLink>
+          ))}
+        </nav>
+        <div className="hidden border-t border-line p-3 lg:block">
+          <div className="flex items-center gap-2.5 px-1 pb-2">
+            <UserAvatar name={name} photo={accountPhoto(session?.user, 96)} className="size-8 rounded-lg" />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium">{profile?.display_name}</p>
+              <p className="truncate text-xs text-ink-muted">{session?.user.email}</p>
+            </div>
+          </div>
           <SignOutButton />
         </div>
-      </header>
-      <Outlet />
+      </aside>
+      <div className="min-w-0"><Outlet /></div>
     </div>
   )
 }

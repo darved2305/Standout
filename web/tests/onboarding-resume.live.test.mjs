@@ -268,3 +268,46 @@ test('pasting text works, and students without a resume can still finish', async
   assert.equal(saved.resume_document_id, null)
   assert.match(saved.background, /rainwater/)
 })
+
+test('settings export real data, return the original file, and delete the account everywhere', async (t) => {
+  const { page, userId } = await newStudent(t)
+  await upload(page, 'plain.txt')
+  await page.getByText(/^Found /).waitFor({ timeout: PARSE_TIMEOUT })
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await page.waitForURL('**/app/onboarding/profile')
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await page.waitForURL('**/app/onboarding/goals')
+  await page.getByText('Internships', { exact: true }).click()
+  await page.getByRole('button', { name: 'Open workspace' }).click()
+  await page.waitForURL(`${app}/app`)
+
+  await page.getByRole('navigation', { name: 'Workspace' }).getByRole('link', { name: 'Settings' }).click()
+  await page.waitForURL('**/app/settings')
+  await shot(page, '6-settings')
+  const exported = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download my data' }).click()
+  const data = JSON.parse(readFileSync(await (await exported).path(), 'utf8'))
+  assert.equal(data.account.id, userId)
+  assert.deepEqual(data.profile.opportunities, ['internship'])
+  assert.equal(data.resume_documents.length, 1)
+  assert(data.resume_documents[0].resume.experience.some((e) => /Ather/.test(`${e.organization} ${e.title}`)))
+
+  const original = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download my resume file' }).click()
+  const bytes = readFileSync(await (await original).path(), 'utf8')
+  assert.equal(bytes, readFileSync(fixtures + 'plain.txt', 'utf8'), 'the stored file is the exact upload')
+
+  const remove = page.getByRole('button', { name: 'Delete account' })
+  assert(await remove.isDisabled(), 'deleting needs the confirmation phrase')
+  await page.getByLabel(/to confirm/).fill('delete my account')
+  await remove.click()
+  await page.waitForURL(`${app}/`)
+  const { data: gone } = await admin.auth.admin.getUserById(userId)
+  assert(!gone?.user, 'user removed')
+  const [{ data: profiles }, { data: documents }, { data: files }] = await Promise.all([
+    admin.from('candidate_profiles').select('user_id').eq('user_id', userId),
+    admin.from('resume_documents').select('id').eq('user_id', userId),
+    admin.storage.from('resumes').list(userId),
+  ])
+  assert.deepEqual([profiles.length, documents.length, files.length], [0, 0, 0])
+})

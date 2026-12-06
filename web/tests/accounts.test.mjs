@@ -486,3 +486,25 @@ test('onboarding shows the Google account photo and ignores photos from other ho
     }
   }
 })
+
+test('the workspace sidebar marks only the current page', async (t) => {
+  const { page } = await setup(t, { profile: completedProfile() })
+  await page.goto(app + '/login')
+  await login(page)
+  await page.waitForURL('**/app')
+  for (const [path, label] of [['/app', 'Home'], ['/app/profile', 'Profile'], ['/app/settings', 'Settings']]) {
+    await page.goto(app + path)
+    const nav = page.getByRole('navigation', { name: 'Workspace' })
+    await nav.getByRole('link', { name: label }).waitFor()
+    const current = await nav.locator('[aria-current="page"]').allTextContents()
+    assert.deepEqual(current.map((text) => text.trim()), [label], `on ${path}`)
+  }
+  await page.goto(app + '/app')
+  await page.getByRole('navigation', { name: 'Workspace' }).getByRole('link', { name: 'Settings' }).click()
+  await page.waitForURL('**/app/settings')
+  await page.getByRole('heading', { name: 'Settings' }).waitFor()
+  await page.mouse.move(700, 700)
+  const backgrounds = await page.getByRole('navigation', { name: 'Workspace' }).getByRole('link').evaluateAll((links) =>
+    links.map((link) => [link.textContent.trim(), getComputedStyle(link).backgroundColor !== 'rgba(0, 0, 0, 0)']))
+  assert.deepEqual(backgrounds, [['Home', false], ['Profile', false], ['Settings', true]])
+})
