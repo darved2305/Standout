@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, Check, Loader2, RefreshCw, Send, ShieldCheck, Trash2 } from 'lucide-react'
+import { ArrowLeft, Check, Copy, Loader2, RefreshCw, Send, ShieldCheck, Trash2 } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Button } from '@/components/ui/Button'
 import { StatusBadge } from '@/components/ui/Pill'
 import { CompanyLogo } from '@/components/startups/CompanyLogo'
-import { ApiError, deleteOutreach, draftEmail, sendTest, stages, statusCopy, updateOutreach, useOutreach, type Outreach, type Stage } from '@/lib/outreach/data'
+import { analyseReply, ApiError, deleteOutreach, draftEmail, sendTest, stages, statusCopy, updateOutreach, useOutreach, type Outreach, type Stage } from '@/lib/outreach/data'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import NotFound from '@/pages/NotFound'
 
@@ -159,15 +159,35 @@ function Editor({ row }: { row: Outreach }) {
   )
 }
 
+const intentTone: Record<string, string> = { meeting: 'bg-verified-soft text-verified', interested: 'bg-verified-soft text-verified', question: 'bg-likely-soft text-likely', referral: 'bg-likely-soft text-likely', not_now: 'bg-risky-soft text-risky', decline: 'bg-invalid-soft text-invalid', auto_reply: 'bg-surface text-ink-muted', unclear: 'bg-surface text-ink-muted' }
+const intentName: Record<string, string> = { meeting: 'Wants to talk', interested: 'Interested', question: 'Asked you something', referral: 'Pointed you to someone', not_now: 'Not right now', decline: 'Said no', auto_reply: 'Automatic reply', unclear: 'Unclear' }
+
 function Tracker({ row }: { row: Outreach }) {
   const [reply, setReply] = useState(row.reply_text ?? '')
   const [action, setAction] = useState(row.next_action ?? '')
   const [due, setDue] = useState(row.next_action_due ?? '')
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle')
+  const [reading, setReading] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
+  const [suggestion, setSuggestion] = useState(row.reply_suggestion ?? '')
+  const finished = row.stage === 'won' || row.stage === 'closed'
+
   async function save(patch: Parameters<typeof updateOutreach>[1]) {
     setState('saving')
     try { await updateOutreach(row.id, patch); setState('saved') } catch { setState('failed') }
   }
+  async function read() {
+    setReading(true); setProblem(null)
+    try {
+      const result = await analyseReply(row.id, reply)
+      setAction(result.outreach.next_action ?? ''); setDue(result.outreach.next_action_due ?? ''); setSuggestion(result.outreach.reply_suggestion ?? '')
+    } catch (failure) { setProblem((failure as Error).message) } finally { setReading(false) }
+  }
+  async function copy() {
+    try { await navigator.clipboard.writeText(suggestion); setCopied(true); setTimeout(() => setCopied(false), 1500) } catch { setProblem('Copy didn’t work. Select the text and copy it.') }
+  }
+
   return (
     <div className="rounded-2xl border border-line-strong bg-canvas p-4">
       <h2 className="text-sm font-semibold">What happened next</h2>
@@ -175,8 +195,27 @@ function Tracker({ row }: { row: Outreach }) {
       <select id="stage" value={row.stage} onChange={(event) => void save({ stage: event.target.value as Stage })} className="mt-1 h-9 w-full rounded-lg border border-line-strong bg-canvas px-2 text-sm">
         {stages.filter((s) => s.id !== 'draft').map((s) => <option key={s.id} value={s.id}>{s.label}: {s.hint}</option>)}
       </select>
+
       <label className="mt-3 block text-xs font-medium" htmlFor="reply">Their reply</label>
-      <textarea id="reply" value={reply} maxLength={8000} rows={3} onChange={(event) => setReply(event.target.value)} onBlur={() => reply !== (row.reply_text ?? '') && void save({ reply_text: reply })} placeholder="Paste what they wrote" className="mt-1 w-full rounded-lg border border-line-strong p-2 text-sm" />
+      <textarea id="reply" value={reply} maxLength={8000} rows={4} onChange={(event) => setReply(event.target.value)} placeholder="Paste what they wrote" className="mt-1 w-full rounded-lg border border-line-strong p-2 text-sm" />
+      <Button size="sm" className="mt-2 w-full" onClick={() => void read()} disabled={reading || finished || reply.trim().length < 3}>
+        {reading ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : null} Read this reply
+      </Button>
+      {problem && <p role="alert" className="mt-2 text-xs text-invalid">{problem}</p>}
+      {row.reply_intent && (
+        <div className="mt-3 rounded-lg bg-surface p-2.5 text-xs">
+          <span className={`inline-block rounded-md px-1.5 py-0.5 font-medium ${intentTone[row.reply_intent] ?? ''}`}>{intentName[row.reply_intent] ?? row.reply_intent}</span>
+          {suggestion && (
+            <>
+              <label className="mt-2 block font-medium" htmlFor="suggestion">A reply you could send</label>
+              <textarea id="suggestion" value={suggestion} onChange={(event) => setSuggestion(event.target.value)} rows={5} maxLength={900} className="mt-1 w-full rounded-md border border-line-strong bg-canvas p-2 text-[13px]" />
+              <button type="button" onClick={() => void copy()} className="mt-1 inline-flex items-center gap-1 text-[12px] font-medium hover:underline"><Copy className="size-3" aria-hidden /> {copied ? 'Copied' : 'Copy'}</button>
+              <p className="mt-1 text-ink-subtle">This tool never sends to founders. Copy it into your own email.</p>
+            </>
+          )}
+        </div>
+      )}
+
       <label className="mt-3 block text-xs font-medium" htmlFor="next">Next step</label>
       <input id="next" value={action} maxLength={300} onChange={(event) => setAction(event.target.value)} onBlur={() => action !== (row.next_action ?? '') && void save({ next_action: action || null })} placeholder="e.g. Reply with two times" className="mt-1 h-9 w-full rounded-lg border border-line-strong px-2 text-sm" />
       <label className="mt-3 block text-xs font-medium" htmlFor="due">Due</label>

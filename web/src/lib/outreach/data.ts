@@ -9,7 +9,7 @@ export type Outreach = {
   id: string; startup_id: string; founder_id: string; job_id: string | null; stage: Stage; subject: string; body: string
   facts: { id: string; side: string; text: string; source: string }[]; drafted_by: 'model' | 'template' | null
   to_email: string | null; to_status: EmailStatus | null; test_sent_at: string | null; test_send_count: number
-  reply_text: string | null; next_action: string | null; next_action_due: string | null; created_at: string; updated_at: string
+  reply_text: string | null; reply_intent: string | null; reply_suggestion: string | null; next_action: string | null; next_action_due: string | null; created_at: string; updated_at: string
   startups: { slug: string; name: string; logo_url: string | null } | null
   startup_founders: { full_name: string; title: string | null } | null
 }
@@ -72,6 +72,9 @@ async function callFunction<T>(name: string, body: Record<string, unknown>): Pro
 export const draftEmail = (body: { founder_id: string; job_id?: string | null; tone?: 'warm' | 'crisp' | 'neutral'; regenerate?: boolean }) =>
   callFunction<{ outreach: Outreach; reused: boolean }>('draft-email', body)
 export const sendTest = (outreach_id: string, confirm_risky = false) => callFunction<{ outreach: Outreach; sent_to: string }>('send-test', { outreach_id, confirm_risky })
+
+export const analyseReply = (outreach_id: string, reply_text: string) =>
+  callFunction<{ outreach: Outreach; intent: string; label: string; analysed_by: 'model' | 'rules' }>('reply-assist', { outreach_id, reply_text })
 
 export async function updateOutreach(id: string, patch: Partial<Pick<Outreach, 'subject' | 'body' | 'stage' | 'reply_text' | 'next_action' | 'next_action_due'>>) {
   const { error } = await supabase!.from('outreach').update(patch).eq('id', id)
