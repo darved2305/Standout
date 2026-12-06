@@ -273,6 +273,16 @@ begin
   begin perform 1 from public.email_domains; raise exception 'Student read the domain table'; exception when insufficient_privilege then null; end;
 end $$;
 
+reset role;
+do $$
+begin
+  insert into public.startup_founders (startup_id, source_id, full_name, source) values ('20000000-0000-4000-8000-000000000001', 'peakxv:x-y', 'X Y', 'yc'), ('20000000-0000-4000-8000-000000000001', '12345', 'Num Ber', 'site');
+  if (select source from public.startup_founders where source_id = 'peakxv:x-y') <> 'peakxv' or (select source from public.startup_founders where source_id = '12345') <> 'yc' then raise exception 'Founder source does not follow its id'; end if;
+  delete from public.startup_founders where source_id in ('peakxv:x-y', '12345');
+end $$;
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+set local role authenticated;
+
 /* Outreach: students write drafts, only the server marks things sent ------------ */
 do $$
 declare mine uuid;

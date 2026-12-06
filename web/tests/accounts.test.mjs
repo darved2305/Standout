@@ -180,6 +180,7 @@ async function setup(t, options = {}) {
       return send(state.profile)
     }
     if (url.pathname === '/rest/v1/startups') return send(state.startupsFail ? null : fixtureStartups)
+    if (url.pathname === '/rest/v1/startup_founders') return send([{ source: 'yc' }, { source: 'peakxv' }])
     if (url.pathname === '/rest/v1/outreach' || url.pathname === '/rest/v1/founder_emails') return send([])
     assert.fail(`Unhandled browser fixture request: ${method} ${url.pathname}`)
   })
@@ -505,7 +506,7 @@ test('the workspace sidebar marks only the current page', async (t) => {
   await page.goto(app + '/login')
   await login(page)
   await page.waitForURL('**/app')
-  for (const [path, label] of [['/app', 'Discover'], ['/app/pipeline', 'Pipeline'], ['/app/profile', 'Profile'], ['/app/settings', 'Settings']]) {
+  for (const [path, label] of [['/app', 'Discover'], ['/app/pipeline', 'Pipeline'], ['/app/data', 'Data & method'], ['/app/profile', 'Profile'], ['/app/settings', 'Settings']]) {
     await page.goto(app + path)
     const nav = page.getByRole('navigation', { name: 'Workspace' })
     await nav.getByRole('link', { name: label }).waitFor()
@@ -519,7 +520,7 @@ test('the workspace sidebar marks only the current page', async (t) => {
   await page.mouse.move(700, 700)
   const backgrounds = await page.getByRole('navigation', { name: 'Workspace' }).getByRole('link').evaluateAll((links) =>
     links.map((link) => [link.textContent.trim(), getComputedStyle(link).backgroundColor !== 'rgba(0, 0, 0, 0)']))
-  assert.deepEqual(backgrounds, [['Discover', false], ['Pipeline', false], ['Profile', false], ['Settings', true]])
+  assert.deepEqual(backgrounds, [['Discover', false], ['Pipeline', false], ['Data & method', false], ['Profile', false], ['Settings', true]])
 })
 
 test('Discover ranks startups from the database, filters them, and opens a company', async (t) => {

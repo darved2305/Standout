@@ -1,4 +1,4 @@
-import { Compass, Kanban, Settings, UserRound } from 'lucide-react'
+import { ChartNoAxesColumn, Compass, Kanban, Settings, UserRound } from 'lucide-react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { Logo } from '@/brand/Logo'
 import { SignOutButton } from '@/components/ui/SignOutButton'
@@ -10,6 +10,7 @@ import { cn } from '@/lib/cn'
 const nav = [
   { to: '/app', label: 'Discover', icon: Compass, end: true, also: '/app/startups' },
   { to: '/app/pipeline', label: 'Pipeline', icon: Kanban, end: false, also: '/app/outreach' },
+  { to: '/app/data', label: 'Data & method', icon: ChartNoAxesColumn, end: false, also: undefined as string | undefined },
   { to: '/app/profile', label: 'Profile', icon: UserRound, end: false, also: undefined as string | undefined },
   { to: '/app/settings', label: 'Settings', icon: Settings, end: false, also: undefined as string | undefined },
 ]

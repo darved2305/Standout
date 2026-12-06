@@ -66,7 +66,7 @@ async function syncList(stats: Record<string, unknown>, force: boolean) {
 }
 
 
-const PORTFOLIO_BUDGET_MS = 25_000
+const PORTFOLIO_BUDGET_MS = 20_000
 const PORTFOLIO_RECHECK_DAYS = 7
 
 /**
@@ -297,7 +297,8 @@ Deno.serve(async (request) => {
       .eq('status', 'active').order('details_synced_at', { ascending: true, nullsFirst: true }).limit(batch)
     if (error) throw new Error(error.message)
     for (const company of due ?? []) {
-      if (Date.now() - started > RUN_BUDGET_MS) { stats.stopped_early = true; break }
+      // Board discovery can take 20 s for one company, so stop starting new ones well before the platform's limit.
+      if (Date.now() - started > RUN_BUDGET_MS - 35_000) { stats.stopped_early = true; break }
       try {
         const result = await syncCompany(company as Due, new Date().toISOString())
         stats.companies = (stats.companies as number) + 1
