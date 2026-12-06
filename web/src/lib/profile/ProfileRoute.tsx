@@ -9,7 +9,7 @@ import { CandidateProfileContext, completedDestination, ProfileConflict, useCand
 import { profileSchema, type Profile } from './model'
 
 type ProfileState = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; profile: Profile | null }
-const profileFields = 'display_name, opportunities, interests, direction, education_stage, background, next_step, completed_at, revision'
+const profileFields = 'display_name, opportunities, interests, direction, education_stage, background, resume, resume_document_id, next_step, completed_at, revision'
 
 function CandidateProfile({ userId }: { userId: string }) {
   const [state, setState] = useState<ProfileState>({ kind: 'loading' })

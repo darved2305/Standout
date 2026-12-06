@@ -1,7 +1,7 @@
-import { ArrowDownRight, BriefcaseBusiness, Check, Clock3, FlaskConical, GraduationCap, Search } from 'lucide-react'
+import { BriefcaseBusiness, Check, Clock3, FlaskConical, GraduationCap, Search } from 'lucide-react'
 import { Field } from '@/components/ui/Input'
 import { cn } from '@/lib/cn'
-import { educationStages, interests, opportunities, type ProfileDraft } from '@/lib/profile/model'
+import { interests, opportunities, type ProfileDraft } from '@/lib/profile/model'
 
 const opportunityCards = [
   { id: 'internship', icon: GraduationCap, detail: 'Get experience while you study' },
@@ -76,37 +76,6 @@ export function GoalFields({ draft, update, error }: {
       <Field label="Anything more specific? (optional)" name="direction" maxLength={120} value={draft.direction}
         className="h-(--ob-control) text-base sm:text-sm" placeholder="e.g. Climate tech, animation, or hardware"
         onChange={(event) => update({ direction: event.target.value })} />
-    </div>
-  )
-}
-
-export function BackgroundFields({ draft, update, error }: {
-  draft: ProfileDraft
-  update: (patch: Partial<ProfileDraft>) => void
-  error: string
-}) {
-  return (
-    <div className="space-y-(--ob-md)">
-      <Field label="What should we call you?" name="display_name" value={draft.display_name} autoComplete="given-name" maxLength={80} required error={error}
-        className="h-(--ob-control) text-base sm:text-sm" onChange={(event) => update({ display_name: event.target.value })} />
-      <div>
-        <label className="mb-2 block text-sm font-semibold" htmlFor="education-stage">Where are you now? <span className="ml-1 font-normal text-ink-muted">Optional</span></label>
-        <select id="education-stage" name="education_stage" value={draft.education_stage ?? ''}
-          className="h-(--ob-control) w-full rounded-lg border border-line-strong bg-canvas px-3 text-base outline-none focus:border-ink focus:ring-2 focus:ring-ink/10 sm:text-sm"
-          onChange={(event) => update({ education_stage: (event.target.value || null) as ProfileDraft['education_stage'] })}>
-          <option value="">Select what fits you</option>
-          {Object.entries(educationStages).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
-      </div>
-      <div>
-        <label className="mb-2 block text-sm font-semibold" htmlFor="candidate-background">Something you’ve worked on <span className="ml-1 font-normal text-ink-muted">Optional</span></label>
-        <p id="background-hint" className="mb-(--ob-sm) text-sm leading-relaxed text-ink-muted">It could be a class project, a club, volunteering, paid work, or something you taught yourself.</p>
-        <textarea id="candidate-background" name="background" aria-describedby="background-hint" maxLength={1000} rows={5}
-          className="h-(--ob-note) min-h-[72px] w-full resize-y rounded-xl border border-line-strong bg-canvas p-3 text-base leading-relaxed outline-none placeholder:text-ink-muted focus:border-ink focus:ring-2 focus:ring-ink/10 sm:text-sm"
-          value={draft.background} onChange={(event) => update({ background: event.target.value })}
-          placeholder="I helped our college fest go paperless by building a simple check-in system for 300 attendees." />
-        <p className="mt-1.5 flex items-center gap-1.5 text-xs text-ink-muted"><ArrowDownRight className="size-3.5" aria-hidden /> A couple of sentences is plenty.</p>
-      </div>
     </div>
   )
 }
