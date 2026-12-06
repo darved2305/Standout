@@ -71,12 +71,12 @@ function makeSession() {
 
 const fixtureStartups = [
   { id: 's1', slug: 'greenloop', name: 'GreenLoop', website: 'https://greenloop.example/', logo_url: null, one_liner: 'Recycling pickup for apartments', description: 'We collect and sort recycling.',
-    industry: 'Climate tech', industries: [], tags: [], city: 'Pune', locations: 'Pune, India', team_size: 12, year_founded: 2023, batch: 'Summer 2024', stage: null, open_jobs: 1,
+    industry: 'Climate tech', industries: [], tags: [], city: 'Pune', locations: 'Pune, India', team_size: 12, year_founded: 2023, batch: 'Summer 2024', backers: ['Y Combinator'], stage: null, open_jobs: 1,
     source_url: 'https://www.ycombinator.com/companies/greenloop', linkedin_url: null, twitter_url: null, github_url: null, updated_at: '2026-12-06T10:00:00Z', details_synced_at: '2026-12-06T10:00:00Z',
     startup_jobs: [{ id: 'j1', title: 'Product Designer', role: 'Design', employment_type: 'Internship', location: 'Pune', remote: false, salary: null, equity: null, min_experience: null, skills: ['Figma'], url: 'https://jobs.example/1', posted_at: '2026-12-01T00:00:00Z', source: 'yc' }],
     startup_founders: [{ id: 'f1', full_name: 'Maya Rao', title: 'Founder', bio: 'Built GreenLoop.', avatar_url: null, linkedin_url: null, twitter_url: null }] },
   { id: 's2', slug: 'quietco', name: 'QuietCo', website: null, logo_url: null, one_liner: 'Back-office software', description: null, industry: 'B2B', industries: [], tags: [], city: null, locations: null,
-    team_size: null, year_founded: null, batch: null, stage: null, open_jobs: 0, source_url: null, linkedin_url: null, twitter_url: null, github_url: null, updated_at: '2026-12-06T10:00:00Z', details_synced_at: null,
+    team_size: null, year_founded: null, batch: null, backers: ['Peak XV'], stage: null, open_jobs: 0, source_url: null, linkedin_url: null, twitter_url: null, github_url: null, updated_at: '2026-12-06T10:00:00Z', details_synced_at: null,
     startup_jobs: [], startup_founders: [] },
 ]
 

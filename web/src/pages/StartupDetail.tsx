@@ -55,7 +55,7 @@ export default function StartupDetail() {
     }
   }
   const website = safeLink(startup.website)
-  const where = [startup.city, startup.year_founded ? `Founded ${startup.year_founded}` : null, startup.batch ? `YC ${startup.batch}` : null, startup.team_size ? `${startup.team_size} people` : null].filter(Boolean)
+  const where = [startup.city, startup.year_founded ? `Founded ${startup.year_founded}` : null, startup.batch ? `YC ${startup.batch}` : null, ...startup.backers.filter((b) => b !== 'Y Combinator').map((b) => `Backed by ${b}`), startup.team_size ? `${startup.team_size} people` : null].filter(Boolean)
 
   return (
     <main className="mx-auto max-w-4xl px-5 pb-20 pt-8 sm:px-8 sm:pt-12">

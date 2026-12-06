@@ -97,7 +97,7 @@ export default function Discover() {
                   {startup.startup_jobs.length > 0 && <Chip className="bg-verified-soft text-verified">{startup.startup_jobs.length} open {startup.startup_jobs.length === 1 ? 'role' : 'roles'}</Chip>}
                   {startup.city && <Chip>{startup.city}</Chip>}
                   {startup.industry && <Chip>{startup.industry}</Chip>}
-                  {startup.batch && <Chip>YC {startup.batch}</Chip>}
+                  {startup.backers.map((backer) => <Chip key={backer}>{backer}{backer === 'Y Combinator' && startup.batch ? ` ${startup.batch}` : ''}</Chip>)}
                   {startup.team_size ? <Chip>{startup.team_size} people</Chip> : null}
                 </div>
                 {match.reasons.length > 0 && (

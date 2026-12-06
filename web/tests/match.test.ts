@@ -9,7 +9,7 @@ const job = (over: Partial<StartupJob> = {}): StartupJob => ({
 })
 const startup = (over: Partial<Startup> = {}): Startup => ({
   id: 's', slug: 's', name: 'Acme', website: null, logo_url: null, one_liner: null, description: null, industry: 'Fintech', industries: [], tags: [],
-  city: 'Bengaluru', locations: null, team_size: 10, year_founded: 2022, batch: null, stage: null, open_jobs: 0, source_url: null, linkedin_url: null,
+  city: 'Bengaluru', locations: null, team_size: 10, year_founded: 2022, batch: null, backers: [], stage: null, open_jobs: 0, source_url: null, linkedin_url: null,
   twitter_url: null, github_url: null, updated_at: '2026-12-06T00:00:00Z', details_synced_at: null, startup_jobs: [], startup_founders: [], ...over,
 })
 const profile = (over: Record<string, unknown> = {}) => ({

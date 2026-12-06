@@ -63,3 +63,45 @@ test('URLs: only real https hosts are kept; YC placeholder logos are dropped', (
   assert.equal(httpsUrl('https://cdn.example.com/images/missing.png'), null)
   for (const bad of ['javascript:alert(1)', 'data:text/html,hi', 'ftp://x.com/a', '', '   ', null, undefined, 5]) assert.equal(httpsUrl(bad), null)
 })
+
+import { readFileSync } from 'node:fs'
+import { atsFromHtml, parsePortfolioPage, personKey, portfolioSlugs } from './sources.ts'
+
+test('Peak XV company page (a real saved page): name, website, sector, region and founders with LinkedIn links', () => {
+  const page = parsePortfolioPage(readFileSync(new URL('./fixtures/peakxv-1mg.html', import.meta.url), 'utf8'), '1mg')!
+  assert.equal(page.name, '1mg')
+  assert.equal(page.website, 'https://www.1mg.com/')
+  assert.equal(page.domain, '1mg.com')
+  assert.equal(page.industry, 'Consumer')
+  assert.equal(page.year_founded, 2015)
+  assert.deepEqual(page.regions, ['India'])
+  assert.match(page.description ?? '', /^Indian online pharmacy/)
+  assert.deepEqual(page.founders.map((f) => f.full_name), ['Prashant Tandon', 'Gaurav Agarwal'])
+  assert.match(page.founders[0].linkedin_url ?? '', /^https:\/\/www\.linkedin\.com\/in\/prashant-tandon/)
+  assert.doesNotMatch(page.founders[0].linkedin_url ?? '', /\?/, 'tracking parameters are dropped')
+  assert.equal(page.founders[0].source_id, 'peakxv:prashant-tandon')
+})
+
+test('pages that are not company pages are refused, and the sitemap yields unique slugs', () => {
+  assert.equal(parsePortfolioPage('<html>nothing</html>', 'x'), null)
+  assert.equal(parsePortfolioPage('<main><header><h1></h1></header></main>', 'x'), null)
+  const xml = '<loc>https://www.peakxv.com/companies/1mg</loc><loc>https://www.peakxv.com/companies/1mg</loc><loc>https://www.peakxv.com/companies/zomato</loc><loc>https://www.peakxv.com/news/x</loc><loc>https://www.peakxv.com/companies/../etc</loc>'
+  assert.deepEqual(portfolioSlugs(xml), ['1mg', 'zomato'])
+})
+
+test('the same person is recognised across sources', () => {
+  assert.equal(personKey('Dr. Neerav  Jain'), personKey('neerav jain'))
+  assert.equal(personKey('José Álvarez'), personKey('Jose Alvarez'))
+  assert.notEqual(personKey('Asha Rao'), personKey('Asha Rao Iyer'))
+})
+
+test('career boards linked from a homepage give exact slugs', () => {
+  const html = `<a href="https://boards.greenhouse.io/acme">Jobs</a><a href="https://job-boards.greenhouse.io/embed/job_board?for=acme2">x</a>
+    <a href="https://jobs.lever.co/acme-labs/abc">Lever</a><a href="https://jobs.ashbyhq.com/AcmeInc">Ashby</a><a href="https://careers.smartrecruiters.com/AcmeCorp">sr</a>
+    <a href="https://boards.greenhouse.io/embed/job_board/js?for=acme">dup</a><a href="https://example.com/lever.co/nope">no</a>`
+  assert.deepEqual(atsFromHtml(html), [
+    { provider: 'greenhouse', slug: 'acme' }, { provider: 'greenhouse', slug: 'acme2' }, { provider: 'lever', slug: 'acme-labs' },
+    { provider: 'ashby', slug: 'AcmeInc' }, { provider: 'smartrecruiters', slug: 'AcmeCorp' },
+  ])
+  assert.deepEqual(atsFromHtml('<p>no boards here</p>'), [])
+})

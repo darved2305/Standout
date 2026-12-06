@@ -5,7 +5,7 @@ import type { Startup } from './match'
 export * from './match'
 
 const columns = `id, slug, name, website, logo_url, one_liner, description, industry, industries, tags, city, locations, team_size, year_founded,
-  batch, stage, open_jobs, source_url, linkedin_url, twitter_url, github_url, updated_at, details_synced_at,
+  batch, stage, backers, open_jobs, source_url, linkedin_url, twitter_url, github_url, updated_at, details_synced_at,
   startup_jobs (id, title, role, employment_type, location, remote, salary, equity, min_experience, skills, url, posted_at, source),
   startup_founders (id, full_name, title, bio, avatar_url, linkedin_url, twitter_url)`
 

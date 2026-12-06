@@ -64,7 +64,7 @@ const intHeader = (headers: Headers, name: string) => {
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const jitter = (attempt: number, base = 400, cap = 4000) => Math.random() * Math.min(cap, base * 2 ** attempt)
 
-export type CallContext = { db: SupabaseClient; requestId: string; userId: string; documentId: string | null; purpose: string; deadline: number }
+export type CallContext = { db: SupabaseClient; requestId: string; userId: string | null; documentId: string | null; purpose: string; deadline: number }
 export type Message = { role: 'system' | 'user'; content: string | ({ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } })[] }
 
 export type CallResult = { content: string; model: string; promptTokens: number | null; completionTokens: number | null }

@@ -8,7 +8,7 @@ export type StartupFounder = { id: string; full_name: string; title: string | nu
 export type Startup = {
   id: string; slug: string; name: string; website: string | null; logo_url: string | null; one_liner: string | null; description: string | null
   industry: string | null; industries: string[]; tags: string[]; city: string | null; locations: string | null; team_size: number | null
-  year_founded: number | null; batch: string | null; stage: string | null; open_jobs: number; source_url: string | null
+  year_founded: number | null; batch: string | null; backers: string[]; stage: string | null; open_jobs: number; source_url: string | null
   linkedin_url: string | null; twitter_url: string | null; github_url: string | null; updated_at: string; details_synced_at: string | null
   startup_jobs: StartupJob[]; startup_founders: StartupFounder[]
 }

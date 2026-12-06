@@ -1,9 +1,10 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { log } from '../_shared/log.ts'
 import {
-  boardJobs, boardMatches, boardSlugs, boardUrl, fromYcOss, ycCompanyDetails, ycJobs, ycPageProps,
-  type Job, type ListedStartup,
+  atsFromHtml, boardJobs, boardMatches, boardSlugs, boardUrl, fromYcOss, parsePortfolioPage, personKey, portfolioSlugs, ycCompanyDetails, ycJobs, ycPageProps,
+  type Ats, type Founder, type Job, type ListedStartup, type Provider,
 } from '../_shared/startups/sources.ts'
+import { robotsAllows } from '../_shared/emails/published.ts'
 
 /**
  * POST /functions/v1/startups-sync   (header x-sync-secret; runs every 10 minutes from pg_cron)
@@ -11,9 +12,12 @@ import {
  * 1. Company list: when yc-oss publishes a new build, every Indian YC company is
  *    upserted with its current status. Inactive, acquired and public companies
  *    are kept but never shown.
- * 2. Details: the active companies synced longest ago get their founders and
- *    open roles refreshed from their YC pages and their own job boards. A role
- *    is closed only when its source answered and no longer lists it.
+ * 2. Portfolio: Indian companies from Peak XV's portfolio are added with their
+ *    founders. Pages already read are skipped for a week.
+ * 3. Details: the active companies synced longest ago get their founders and
+ *    open roles refreshed from their YC pages and their own job boards (found by
+ *    the career link on their site, or by name). A role is closed only when its
+ *    source answered and no longer lists it.
  *
  * Every step can be retried, and each run is recorded in sync_runs.
  */
@@ -61,40 +65,141 @@ async function syncList(stats: Record<string, unknown>, force: boolean) {
   stats.listed_active = listed.filter((row) => row.status === 'active').length
 }
 
-type Due = { id: string; slug: string; domain: string | null; source_url: string | null; ats_provider: string | null; ats_slug: string | null; ats_checked_at: string | null; is_hiring: boolean }
 
-async function findBoard(company: Due): Promise<{ provider: 'greenhouse' | 'lever' | 'ashby'; slug: string; jobs: Job[] } | null> {
-  // All candidate boards are checked at once; the first match in priority order wins.
+const PORTFOLIO_BUDGET_MS = 45_000
+const PORTFOLIO_RECHECK_DAYS = 7
+
+/** Adds Indian companies from Peak XV's portfolio. A company already known by its domain only gains founders and a backer. */
+async function syncPortfolio(stats: Record<string, unknown>, started: number) {
+  const sitemap = await get('https://www.peakxv.com/sitemap.xml', 30000)
+  if (!sitemap.ok) throw new Error(`peakxv sitemap returned ${sitemap.status}`)
+  const slugs = portfolioSlugs(await sitemap.text())
+  const { data: read } = await admin.from('source_pages').select('key, fetched_at').eq('source', 'peakxv').limit(5000)
+  const fresh = new Set((read ?? []).filter((row) => Date.now() - Date.parse(row.fetched_at) < PORTFOLIO_RECHECK_DAYS * 86400_000).map((row) => row.key))
+  const todo = slugs.filter((slug) => !fresh.has(slug))
+  stats.portfolio_listed = slugs.length
+  stats.portfolio_left = todo.length
+  const portfolioStart = Date.now()
+  let added = 0, merged = 0, foreign = 0, failed = 0
+  for (const slug of todo) {
+    if (Date.now() - portfolioStart > PORTFOLIO_BUDGET_MS || Date.now() - started > RUN_BUDGET_MS / 2) break
+    let outcome: 'ok' | 'not_india' | 'unreadable' | 'failed' = 'ok'
+    try {
+      const response = await get(`https://www.peakxv.com/companies/${slug}`, 20000)
+      if (!response.ok) throw new Error(`peakxv page ${response.status}`)
+      const company = parsePortfolioPage(await response.text(), slug)
+      if (!company) outcome = 'unreadable'
+      else if (!company.regions.includes('India')) { outcome = 'not_india'; foreign++ }
+      else {
+        const existing = company.domain ? (await admin.from('startups').select('id, backers, linkedin_url').eq('domain', company.domain).limit(1).maybeSingle()).data : null
+        let startupId = existing?.id as string | undefined
+        if (existing) {
+          merged++
+          await admin.from('startups').update({ backers: [...new Set([...(existing.backers ?? []), 'Peak XV'])], linkedin_url: existing.linkedin_url ?? company.linkedin_url }).eq('id', existing.id)
+        } else {
+          const taken = (await admin.from('startups').select('id').eq('slug', company.slug).maybeSingle()).data
+          const row = {
+            source: 'peakxv', source_id: company.slug, slug: taken ? `${company.slug}-px` : company.slug, name: company.name, website: company.website, domain: company.domain,
+            logo_url: company.logo_url, one_liner: company.description ? company.description.split(/(?<=[.!?])\s/)[0].slice(0, 500) : null, description: company.description,
+            industry: company.industry, industries: company.industry ? [company.industry] : [], locations: 'India', year_founded: company.year_founded, stage: company.stage,
+            status: 'active', backers: ['Peak XV'], source_url: `https://www.peakxv.com/companies/${company.slug}`, linkedin_url: company.linkedin_url,
+            list_synced_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+          }
+          const { data, error } = await admin.from('startups').upsert(row, { onConflict: 'source,source_id' }).select('id').single()
+          if (error) throw new Error(`portfolio upsert failed: ${error.message}`)
+          startupId = data.id
+          added++
+        }
+        if (startupId && company.founders.length) {
+          const { data: current } = await admin.from('startup_founders').select('id, full_name, linkedin_url').eq('startup_id', startupId)
+          const known = new Map((current ?? []).map((f) => [personKey(f.full_name), f]))
+          const fresh: Founder[] = []
+          for (const founder of company.founders) {
+            const same = known.get(personKey(founder.full_name))
+            if (!same) fresh.push(founder)
+            else if (!same.linkedin_url && founder.linkedin_url) await admin.from('startup_founders').update({ linkedin_url: founder.linkedin_url }).eq('id', same.id)
+          }
+          if (fresh.length) {
+            const { error } = await admin.from('startup_founders').upsert(fresh.map((f) => ({ ...f, startup_id: startupId, is_active: true, last_seen_at: new Date().toISOString() })), { onConflict: 'startup_id,source_id' })
+            if (error) throw new Error(`portfolio founder upsert failed: ${error.message}`)
+          }
+        }
+      }
+    } catch (failure) {
+      outcome = 'failed'; failed++
+      log('warn', 'portfolio_page_failed', { slug, error: (failure as Error).message })
+    }
+    await admin.from('source_pages').upsert({ source: 'peakxv', key: slug, outcome, fetched_at: new Date().toISOString() })
+    await sleep(PAGE_GAP_MS)
+  }
+  stats.portfolio_added = added; stats.portfolio_merged = merged; stats.portfolio_not_india = foreign; stats.portfolio_failed = failed
+  if (failed) throw new Error(`${failed} portfolio pages failed`)
+}
+
+type Due = { id: string; source: string; slug: string; domain: string | null; source_url: string | null; ats_provider: string | null; ats_slug: string | null; ats_checked_at: string | null; is_hiring: boolean }
+
+async function fetchBoard(provider: Provider, slug: string, timeoutMs = 8000): Promise<Job[] | null> {
+  try {
+    const response = await get(boardUrl(provider, slug), timeoutMs)
+    return response.ok ? boardJobs(provider, await response.json()) : null
+  } catch { return null }
+}
+
+/** The career boards a company's own site links to: its homepage first, then /careers. Respects robots.txt. */
+async function linkedBoards(domain: string): Promise<Ats[]> {
+  try {
+    const robots = await fetch(`https://${domain}/robots.txt`, { headers: { 'user-agent': USER_AGENT }, signal: AbortSignal.timeout(6000) })
+    const rules = robots.ok ? (await robots.text()).slice(0, 100_000) : null
+    for (const path of ['/', '/careers', '/jobs']) {
+      if (!robotsAllows(rules, path)) continue
+      const page = await fetch(`https://${domain}${path}`, { headers: { 'user-agent': USER_AGENT, accept: 'text/html' }, signal: AbortSignal.timeout(10000), redirect: 'follow' }).catch(() => null)
+      const found = page?.ok ? atsFromHtml((await page.text()).slice(0, 800_000)) : []
+      if (found.length) return found
+      await sleep(500)
+    }
+  } catch { /* unreachable site: fall back to guessing */ }
+  return []
+}
+
+async function findBoard(company: Due): Promise<{ provider: Provider; slug: string; jobs: Job[] } | null> {
+  // 1. A board the company links to itself is theirs, whatever the jobs' locations.
+  if (company.domain) {
+    for (const ats of await linkedBoards(company.domain)) {
+      const jobs = await fetchBoard(ats.provider, ats.slug)
+      if (jobs && jobs.length) return { provider: ats.provider, slug: ats.slug, jobs }
+    }
+  }
+  // 2. Otherwise guess from the name; a guessed board must have an opening in India so a same-named foreign company isn't attached.
   const candidates = boardSlugs(company.slug, company.domain).flatMap((slug) => (['greenhouse', 'lever', 'ashby'] as const).map((provider) => ({ provider, slug })))
   const results = await Promise.all(candidates.map(async ({ provider, slug }) => {
-    try {
-      const response = await get(boardUrl(provider, slug), 8000)
-      if (!response.ok) return null
-      const jobs = boardJobs(provider, await response.json())
-      return boardMatches(jobs) ? { provider, slug, jobs } : null
-    } catch { return null }
+    const jobs = await fetchBoard(provider, slug)
+    return jobs && boardMatches(jobs) ? { provider, slug, jobs } : null
   }))
   return results.find((result) => result !== null) ?? null
 }
 
 async function syncCompany(company: Due, runStarted: string) {
   const result = { founders: 0, jobs: 0, closed: 0, board: null as string | null }
+  const isYc = company.source === 'yc'
   const pageUrl = company.source_url ?? `https://www.ycombinator.com/companies/${company.slug}`
-
-  const pageResponse = await get(pageUrl)
-  if (!pageResponse.ok) throw new Error(`company page ${pageResponse.status}`)
-  const props = ycPageProps(await pageResponse.text())
-  if (!props) throw new Error('company page had no data')
-  const { founders, patch } = ycCompanyDetails(props)
-  await sleep(PAGE_GAP_MS)
+  let founders: Founder[] = []
+  let patch: Record<string, string | number | null> = {}
 
   // Sources that answered this run; only their missing roles get closed.
   const answered = new Set<Job['source']>()
   let jobs: Job[] = []
-  const jobsResponse = await get(`${pageUrl.replace(/\/$/, '')}/jobs`)
-  if (jobsResponse.ok) {
-    const jobProps = ycPageProps(await jobsResponse.text())
-    if (jobProps) { jobs = ycJobs(jobProps, pageUrl); answered.add('yc') }
+  if (isYc) {
+    const pageResponse = await get(pageUrl)
+    if (!pageResponse.ok) throw new Error(`company page ${pageResponse.status}`)
+    const props = ycPageProps(await pageResponse.text())
+    if (!props) throw new Error('company page had no data')
+    ;({ founders, patch } = ycCompanyDetails(props))
+    await sleep(PAGE_GAP_MS)
+    const jobsResponse = await get(`${pageUrl.replace(/\/$/, '')}/jobs`)
+    if (jobsResponse.ok) {
+      const jobProps = ycPageProps(await jobsResponse.text())
+      if (jobProps) { jobs = ycJobs(jobProps, pageUrl); answered.add('yc') }
+    }
   }
 
   let atsProvider = company.ats_provider
@@ -103,19 +208,19 @@ async function syncCompany(company: Due, runStarted: string) {
   const stale = !atsChecked || Date.now() - new Date(atsChecked).getTime() > BOARD_RECHECK_DAYS * 86400_000
   if (atsProvider && atsProvider !== 'none' && atsSlug) {
     try {
-      const response = await get(boardUrl(atsProvider as 'greenhouse' | 'lever' | 'ashby', atsSlug), 15000)
-      if (response.ok) { jobs.push(...boardJobs(atsProvider as 'greenhouse' | 'lever' | 'ashby', await response.json())); answered.add(atsProvider as Job['source']) }
+      const response = await get(boardUrl(atsProvider as Provider, atsSlug), 15000)
+      if (response.ok) { jobs.push(...boardJobs(atsProvider as Provider, await response.json())); answered.add(atsProvider as Job['source']) }
       else if (response.status === 404) { atsProvider = null; atsSlug = null }
     } catch { /* keep the board; retry next run */ }
   } else if (stale) {
     const board = await findBoard(company)
     atsChecked = new Date().toISOString()
-    if (board) { atsProvider = board.provider; atsSlug = board.slug; jobs.push(...board.jobs); answered.add(board.provider) }
+    if (board) { atsProvider = board.provider; atsSlug = board.slug; jobs.push(...board.jobs); answered.add(board.provider as Job['source']) }
     else atsProvider = 'none'
   }
   result.board = atsProvider
 
-  if (founders.length) {
+  if (isYc && founders.length) {
     const { error } = await admin.from('startup_founders').upsert(
       founders.map((f) => ({ ...f, startup_id: company.id, is_active: true, last_seen_at: runStarted })), { onConflict: 'startup_id,source_id' })
     if (error) throw new Error(`founder upsert failed: ${error.message}`)
@@ -167,9 +272,14 @@ Deno.serve(async (request) => {
       stats.list_error = (failure as Error).message
       log('warn', 'startups_list_failed', { error: (failure as Error).message })
     }
+    try { await syncPortfolio(stats, started) } catch (failure) {
+      outcome = 'partial'
+      stats.portfolio_error = (failure as Error).message
+      log('warn', 'portfolio_sync_failed', { error: (failure as Error).message })
+    }
     const batch = Math.min(Math.max(Number(options.batch) || BATCH, 1), 60)
     const { data: due, error } = await admin.from('startups')
-      .select('id, slug, domain, source_url, ats_provider, ats_slug, ats_checked_at, is_hiring')
+      .select('id, source, slug, domain, source_url, ats_provider, ats_slug, ats_checked_at, is_hiring')
       .eq('status', 'active').order('details_synced_at', { ascending: true, nullsFirst: true }).limit(batch)
     if (error) throw new Error(error.message)
     for (const company of due ?? []) {
