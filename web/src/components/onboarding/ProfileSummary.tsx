@@ -1,7 +1,8 @@
-import { ArrowUpRight, Compass, Layers3, UserRound } from 'lucide-react'
+import { ArrowUpRight, Compass, Layers3 } from 'lucide-react'
+import { UserAvatar } from '@/components/ui/UserAvatar'
 import { educationStages, interests, opportunities, type ProfileDraft } from '@/lib/profile/model'
 
-export function ProfileSummary({ draft }: { draft: ProfileDraft }) {
+export function ProfileSummary({ draft, photo }: { draft: ProfileDraft; photo?: string }) {
   const opportunity = draft.opportunities.map((id) => opportunities[id]).join(' · ')
   const direction = [...draft.interests.map((id) => interests[id]), draft.direction].filter(Boolean).join(' · ')
   return (
@@ -15,9 +16,7 @@ export function ProfileSummary({ draft }: { draft: ProfileDraft }) {
         <p className="display text-[44px] leading-[1.03] text-white xl:text-[54px] [@media(max-height:680px)]:text-[36px]">A starting point<br />that’s yours.</p>
         <div className="mt-8 rounded-3xl bg-canvas p-5 shadow-float sm:p-6">
           <div className="flex items-center gap-3">
-            <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-surface text-ink" aria-hidden>
-              {draft.display_name.trim() ? <span className="display text-xl uppercase">{[...draft.display_name.trim()][0]}</span> : <UserRound className="size-5" />}
-            </span>
+            <UserAvatar name={draft.display_name} photo={photo} />
             <div className="min-w-0 flex-1">
               <p className="truncate font-semibold">{draft.display_name.trim() || 'Your profile'}</p>
               <p className="truncate text-sm text-ink-muted">{draft.education_stage ? educationStages[draft.education_stage] : 'Private to your account'}</p>

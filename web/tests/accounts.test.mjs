@@ -14,6 +14,7 @@ const tokenHash = 'a'.repeat(64)
 const captcha = 'test-turnstile-response'
 const screenshotDirectory = process.env.STANDOUT_TEST_SCREENSHOTS
 let browser
+let userMetadata = { full_name: 'Avery' }
 let app
 let frontend
 
@@ -62,7 +63,7 @@ function makeSession() {
     token_type: 'bearer',
     user: {
       id, email, email_confirmed_at: confirmed, confirmed_at: confirmed,
-      user_metadata: { full_name: 'Avery' },
+      user_metadata: userMetadata,
       created_at: confirmed, app_metadata: { provider: 'email' }, aud: 'authenticated',
     },
   }
@@ -452,4 +453,37 @@ test('mobile onboarding scrolls as a normal page with Continue in reach', async 
   assert(await page.evaluate(() => window.scrollY > 0))
   assert(await inView(continueButton, 640))
   assert(await page.getByLabel('Anything more specific? (optional)').isVisible())
+})
+
+test('onboarding shows the Google account photo and ignores photos from other hosts', async (t) => {
+  t.after(() => { userMetadata = { full_name: 'Avery' } })
+  const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+  for (const { avatar, google, src } of [
+    { avatar: 'https://lh3.googleusercontent.com/a/ACg8ocTestPhoto=s96-c', google: 200, src: 'https://lh3.googleusercontent.com/a/ACg8ocTestPhoto=s192-c' },
+    { avatar: 'https://lh3.googleusercontent.com/a/ACg8ocGone=s96-c', google: 404, src: null },
+    { avatar: 'https://tracker.example/pixel.png', google: 200, src: null },
+  ]) {
+    userMetadata = { full_name: 'Avery', avatar_url: avatar }
+    const { page } = await setup(t)
+    const photoRequests = []
+    await page.route('https://lh3.googleusercontent.com/**', (route) => {
+      photoRequests.push(route.request().headers().referer ?? null)
+      return google === 200 ? route.fulfill({ contentType: 'image/png', body: pixel }) : route.fulfill({ status: 404, body: '' })
+    })
+    await page.route('https://tracker.example/**', () => assert.fail('a photo from an untrusted host was requested'))
+    await page.goto(app + '/login')
+    await login(page)
+    await page.waitForURL('**/app/onboarding/goals')
+    const card = page.locator('aside')
+    const photo = card.locator('img[referrerpolicy="no-referrer"]')
+    if (src) {
+      await photo.waitFor()
+      assert.equal(await photo.getAttribute('src'), src)
+      assert(await photo.evaluate((image) => image.complete && image.naturalWidth > 0))
+      assert.deepEqual(photoRequests, [null], 'the photo request carries no referrer')
+    } else {
+      await card.getByText('A', { exact: true }).waitFor()
+      assert.equal(await photo.count(), 0)
+    }
+  }
 })

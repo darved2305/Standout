@@ -7,6 +7,7 @@ import { ProfileReview } from '@/components/onboarding/ProfileReview'
 import { ProfileSummary } from '@/components/onboarding/ProfileSummary'
 import { Button } from '@/components/ui/Button'
 import { SignOutButton } from '@/components/ui/SignOutButton'
+import { accountPhoto } from '@/components/ui/UserAvatar'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { completedDestination, ProfileConflict, useCandidateProfile } from '@/lib/profile/context'
 import { editValues, makeDraft, stepIndex, wizardSteps, type ProfileDraft } from '@/lib/profile/model'
@@ -141,7 +142,7 @@ export default function Onboarding({ editing = false }: { editing?: boolean }) {
           </form>
         </main>
       </div>
-      <div className="hidden p-3 lg:sticky lg:top-0 lg:block lg:h-dvh"><ProfileSummary draft={draft} /></div>
+      <div className="hidden p-3 lg:sticky lg:top-0 lg:block lg:h-dvh"><ProfileSummary draft={draft} photo={accountPhoto(session?.user)} /></div>
     </div>
   )
 }
