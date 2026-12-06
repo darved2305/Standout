@@ -97,14 +97,14 @@ export default function Onboarding({ editing = false }: { editing?: boolean }) {
 
   const active = steps[index]
   return (
-    <div className="grid min-h-dvh bg-canvas lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]">
-      <div className="flex min-w-0 flex-col px-5 py-5 sm:px-9 sm:py-6 xl:px-12">
-        <header className="flex items-start justify-between gap-3">
+    <div className="grid min-h-dvh bg-canvas lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)] lg:items-start">
+      <div className="flex min-w-0 flex-col px-5 py-5 sm:px-9 sm:py-6 lg:min-h-dvh xl:px-12">
+        <header className="flex shrink-0 items-start justify-between gap-3">
           <Link to={editing ? '/app/profile' : '/'} className="mt-1 w-fit" aria-label={editing ? 'Your profile' : 'Standout home'}><Logo /></Link>
           <SignOutButton />
         </header>
-        <main className="mx-auto flex w-full max-w-[530px] flex-1 flex-col justify-center pb-6 pt-7 sm:py-12">
-          <nav aria-label="Profile setup progress" className="mb-7">
+        <main className="mx-auto flex w-full max-w-[530px] flex-1 flex-col justify-center pb-6 pt-7 sm:py-12 lg:[@media(max-height:880px)]:py-5">
+          <nav aria-label="Profile setup progress" className="mb-7 lg:[@media(max-height:880px)]:mb-4">
             <ol className="grid grid-cols-3 gap-2">
               {steps.map(({ label }, i) => (
                 <li key={label} aria-current={i === index ? 'step' : undefined}>
@@ -117,8 +117,8 @@ export default function Onboarding({ editing = false }: { editing?: boolean }) {
               ))}
             </ol>
           </nav>
-          <h1 ref={heading} tabIndex={-1} className="display text-[37px] leading-[1.06] tracking-tight outline-none sm:text-[47px]">{active.title}</h1>
-          <p className="mb-7 mt-2.5 text-[15px] leading-relaxed text-ink-muted">{editing && index === 2 ? 'Review the details saved to your profile.' : active.description}</p>
+          <h1 ref={heading} tabIndex={-1} className="display text-[37px] leading-[1.06] tracking-tight outline-none sm:text-[47px] lg:[@media(max-height:880px)]:text-[40px]">{active.title}</h1>
+          <p className="mb-7 mt-2.5 text-[15px] leading-relaxed text-ink-muted lg:[@media(max-height:880px)]:mb-4">{editing && index === 2 ? 'Review the details saved to your profile.' : active.description}</p>
           <form onSubmit={onSubmit} noValidate aria-busy={pending}>
             <fieldset disabled={pending || conflict} className="min-w-0">
               {index === 0 && <GoalFields draft={draft} update={update} error={fieldError} />}
@@ -126,7 +126,7 @@ export default function Onboarding({ editing = false }: { editing?: boolean }) {
               {index === 2 && <ProfileReview draft={draft} editGoals={pending || conflict ? undefined : stepPath(0)} editBackground={pending || conflict ? undefined : stepPath(1)} />}
             </fieldset>
             {error && <div className="mt-4"><FormAlert>{error}</FormAlert></div>}
-            <div className="mt-7 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
+            <div className="mt-7 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4 lg:[@media(max-height:880px)]:mt-4 lg:[@media(max-height:880px)]:pt-3">
               {index > 0 || editing
                 ? <Button variant="ghost" disabled={pending || conflict} onClick={goBack} className="-ml-2"><ArrowLeft className="size-4" aria-hidden /> Back</Button>
                 : <p className="flex items-center gap-1.5 text-xs text-ink-muted"><LockKeyhole className="size-3.5" aria-hidden /> Private profile</p>}
@@ -140,7 +140,7 @@ export default function Onboarding({ editing = false }: { editing?: boolean }) {
           </form>
         </main>
       </div>
-      <div className="hidden p-3 lg:block"><ProfileSummary draft={draft} /></div>
+      <div className="hidden p-3 lg:sticky lg:top-0 lg:block lg:h-dvh"><ProfileSummary draft={draft} /></div>
     </div>
   )
 }

@@ -17,10 +17,10 @@ export function GoalFields({ draft, update, error }: {
   error: string
 }) {
   return (
-    <div className="space-y-7">
+    <div className="space-y-7 lg:[@media(max-height:880px)]:space-y-4">
       <fieldset>
         <legend className="mb-3 text-sm font-semibold">What are you looking for?</legend>
-        <div className="grid gap-2.5 min-[360px]:grid-cols-2">
+        <div className="grid gap-2.5 min-[360px]:grid-cols-2 lg:[@media(max-height:880px)]:gap-2">
           {opportunityCards.map(({ id, icon: Icon, detail }) => {
             const selected = draft.opportunities.includes(id)
             const other = draft.opportunities.filter((value) => value !== 'exploring')
