@@ -466,7 +466,8 @@
     "startups-sync": { "verify_jwt": false },
     "draft-email": { "verify_jwt": false },
     "send-test": { "verify_jwt": false },
-    "founders-enrich": { "verify_jwt": false }
+    "founders-enrich": { "verify_jwt": false },
+    "jobs-enrich": { "verify_jwt": false }
   },
 
   "edge_runtime": {
