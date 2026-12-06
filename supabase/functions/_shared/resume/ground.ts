@@ -48,9 +48,18 @@ const headingWords = new Set([
   'strengths', 'references', 'declaration', 'links', 'portfolio', 'scholastic', 'co', 'curricular', 'training', 'trainings',
 ])
 
+// The last word of a section title: "Selected Engineering Projects", "Professional Experience".
+const sectionNouns = new Set(['education', 'experience', 'experiences', 'projects', 'skills', 'achievements', 'awards', 'certifications',
+  'certificates', 'publications', 'activities', 'interests', 'hobbies', 'languages', 'internships', 'summary', 'profile', 'objective',
+  'responsibility', 'responsibilities', 'leadership', 'volunteering', 'coursework', 'honors', 'honours', 'contributions', 'work', 'employment'])
+
 export function isHeading(line: string): boolean {
   const words = tokens(line)
-  return words.length > 0 && words.length <= 5 && words.every((word) => headingWords.has(word))
+  if (words.length === 0 || words.length > 5 || /[\d,.;:|@/]/.test(line)) return words.length > 0 && words.length <= 5 && words.every((word) => headingWords.has(word))
+  if (words.every((word) => headingWords.has(word))) return true
+  // Only a title-styled line counts, so a short sentence like "Built two side projects" is never mistaken for one.
+  const titled = line.split(/\s+/).filter(Boolean).every((word) => /^(and|of|&|the|for)$/i.test(word) || /^[\p{Lu}\p{N}]/u.test(word))
+  return titled && words.length <= 4 && sectionNouns.has(words[words.length - 1])
 }
 
 /** Page numbers, rules and other layout leftovers that carry no information. */

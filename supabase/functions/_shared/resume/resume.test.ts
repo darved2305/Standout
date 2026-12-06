@@ -135,3 +135,30 @@ test('text that Postgres or the model cannot handle is cleaned, real characters 
   assert.equal(resume.basics.name, 'Arjun')
   assert.doesNotThrow(() => JSON.parse(JSON.stringify(resume)))
 })
+
+test('section titles, project links behind words, and contact links', () => {
+  const text = `Darsh Test
+SELECTED ENGINEERING PROJECTS
+Cairn | Distributed Execution and Computation Memory GitHub
+Built a distributed task runner.
+SKILLS
+OCR
+Python`
+  const raw = {
+    basics: { name: 'Darsh Test', links: [{ label: null, url: 'tel:+919000000000' }, { label: null, url: 'mailto:d@example.com' }] },
+    projects: [{ name: 'Cairn', role: null, url: 'GitHub', technologies: [], highlights: ['Built a distributed task runner.'], start: null, end: null }],
+    skills: [{ category: null, items: ['OCR', 'Python'] }],
+  }
+  const { resume, report } = finalizeResume(raw, { text, links: ['https://github.com/darsh/cairn', 'tel:+919000000000'] }, now)
+  assert.equal(resume.projects[0].url, 'https://github.com/darsh/cairn')
+  assert(!report.warnings.some((w) => w.code === 'invalid_url' && /^(tel|mailto)/.test(w.value ?? '')))
+  assert(!report.unplaced.includes('SELECTED ENGINEERING PROJECTS'), 'a section title is not content')
+})
+
+test('short sentences are never mistaken for section titles', async () => {
+  const { isHeading } = await import('./ground.ts')
+  assert.equal(isHeading('Selected Engineering Projects'), true)
+  assert.equal(isHeading('PROFESSIONAL EXPERIENCE'), true)
+  assert.equal(isHeading('Built two side projects'), false)
+  assert.equal(isHeading('Led design work'), false)
+})

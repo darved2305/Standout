@@ -94,6 +94,8 @@ export function finalizeResume(raw: unknown, source: Source, now = new Date()): 
   function url(value: unknown, path: string): string | null {
     const text = cleanField(value, LIMITS.text)
     if (!text) return null
+    // Phone and email links are contact details, already read from the text.
+    if (/^(tel|mailto):/i.test(text)) return null
     const normalized = normalizeUrl(text)
     if (!normalized) {
       warnings.push({ code: 'invalid_url', path, value: text })
@@ -182,10 +184,21 @@ export function finalizeResume(raw: unknown, source: Source, now = new Date()): 
     if (hasContent(item)) resume.experience.push(item)
   })
 
+  const fileLinks = [...(source.links ?? []), ...findUrls(source.text)].map((link) => normalizeUrl(link)).filter((link): link is string => Boolean(link))
+  function projectUrl(entry: RawResume['projects'][number] | undefined, path: string): string | null {
+    const given = typeof entry?.url === 'string' && normalizeUrl(entry.url) ? url(entry.url, `${path}.url`) : null
+    if (given) return given
+    const name = squash(typeof entry?.name === 'string' ? entry.name.split(/[|:(-]/)[0] : '')
+    if (name.length < 3) return typeof entry?.url === 'string' ? url(entry.url, `${path}.url`) : null
+    const match = fileLinks.find((link) => squash(link.replace(/^https:\/\/[^/]+/, '')).includes(name))
+    if (match) { fields++; placed.push(match, typeof entry?.url === 'string' ? entry.url : ''); return match }
+    return typeof entry?.url === 'string' ? url(entry.url, `${path}.url`) : null
+  }
+
   list<RawResume['projects'][number]>(input.projects).slice(0, LIMITS.projects).forEach((entry, i) => {
     const path = `projects[${i}]`
     const item = {
-      id: id(), name: field(entry?.name, `${path}.name`), role: field(entry?.role, `${path}.role`), url: url(entry?.url, `${path}.url`),
+      id: id(), name: field(entry?.name, `${path}.name`), role: field(entry?.role, `${path}.role`), url: projectUrl(entry, path),
       technologies: strings(entry?.technologies, `${path}.technologies`, LIMITS.technologies, 80),
       highlights: strings(entry?.highlights, `${path}.highlights`, LIMITS.highlights), ...span(entry?.start, entry?.end, path),
     }
@@ -273,7 +286,7 @@ export function headingsFor(text: string, lines: string[]): Map<string, string |
   const out = new Map<string, string | null>()
   let heading: string | null = null
   for (const line of index.lines) {
-    if (isHeading(line) || (line.length <= 40 && line === line.toUpperCase() && /[A-Z]{3}/.test(line))) heading = line
+    if (isHeading(line) || /^[A-Z][A-Z &/-]{4,39}$/.test(line)) heading = line
     if (lines.includes(line) && !out.has(line)) out.set(line, heading)
   }
   return out

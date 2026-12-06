@@ -22,7 +22,7 @@ import { safeText } from '../_shared/resume/text.ts'
  *   8. fall back to rule-based parsing if no model is available.
  */
 
-const PARSER_VERSION = 'resume-2026-12-06.2'
+const PARSER_VERSION = 'resume-2026-12-06.3'
 const BODY_LIMIT = 9_000_000
 const MODEL_TEXT_LIMIT = 30_000
 const DEADLINE_MS = 110_000
