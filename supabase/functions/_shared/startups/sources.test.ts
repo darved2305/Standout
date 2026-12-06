@@ -105,3 +105,34 @@ test('career boards linked from a homepage give exact slugs', () => {
   ])
   assert.deepEqual(atsFromHtml('<p>no boards here</p>'), [])
 })
+
+import { parseStellarisPage, portfolioSources, stellarisSlugs } from './sources.ts'
+
+test('Stellaris company page (a real saved page): name, sector, website and founders', () => {
+  const page = parseStellarisPage(readFileSync(new URL('./fixtures/stellaris-arrowhead.html', import.meta.url), 'utf8'), 'arrowhead')!
+  assert.equal(page.name, 'Arrowhead')
+  assert.equal(page.industry, 'AI')
+  assert.equal(page.website, 'https://www.arrowhead.ai/')
+  assert.equal(page.domain, 'arrowhead.ai')
+  assert.equal(page.description, "Voice AI for India's BFSI sector")
+  assert.equal(page.stage, 'Seed')
+  assert.deepEqual(page.regions, ['India'])
+  assert.deepEqual(page.founders.map((f) => f.full_name), ['Devyani Gupta', 'Vengadanathan Srinivasan'], 'Stellaris’s own team and co-investors are not founders')
+  assert.equal(page.founders[0].source_id, 'stellaris:devyani-gupta')
+  assert.match(page.linkedin_url ?? '', /linkedin\.com\/company\/arrowheadapp/)
+})
+
+test('Stellaris pages without a founders block, or that are not companies, are handled', () => {
+  const bare = '<h1 class="x">Solo</h1><div>Fintech</div><a aria-label="company website" href="https://solo.example">x</a><div>A tagline here</div>'
+  const page = parseStellarisPage(bare, 'solo')!
+  assert.deepEqual(page.founders, [])
+  assert.equal(page.name, 'Solo')
+  assert.equal(parseStellarisPage('<html>no heading</html>', 'x'), null)
+  assert.deepEqual(stellarisSlugs('<loc>https://www.stellarisvp.com/portfolio/a-b</loc><loc>https://www.stellarisvp.com/portfolio</loc><loc>https://www.stellarisvp.com/team/x</loc>'), ['a-b'])
+  assert.deepEqual(Object.keys(portfolioSources), ['peakxv', 'stellaris'])
+})
+
+test('a founder listed twice on one page is kept once', () => {
+  const page = '<h1>Twice</h1><div>Fintech</div><div>Tagline here</div><div>Founder</div><div>Asha Rao</div><div>Asha Rao</div><div>PARTNERED</div><div>2024</div>'
+  assert.deepEqual(parseStellarisPage(page, 'twice')!.founders.map((f) => f.full_name), ['Asha Rao'])
+})

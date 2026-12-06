@@ -318,7 +318,7 @@ export function parsePortfolioPage(html: string, slug: string): PortfolioCompany
     stage: listText('current stage')[0] ?? null,
     regions: listText('region'),
     linkedin_url: httpsUrl(blocks.get('social media')?.match(/href="(https?:\/\/[^"]*linkedin\.com[^"]*)"/)?.[1]),
-    founders: founders.slice(0, 12),
+    founders: [...new Map(founders.map((f) => [f.source_id, f])).values()].slice(0, 12),
   }
 }
 
@@ -341,3 +341,42 @@ export function atsFromHtml(html: string): Ats[] {
   for (const m of html.matchAll(/(?:careers|jobs)\.smartrecruiters\.com\/([a-z0-9_-]+)/gi)) add('smartrecruiters', m[1])
   return found
 }
+
+/* Stellaris Venture Partners portfolio ------------------------------------------
+ * stellarisvp.com/portfolio/<slug>: an India-focused fund, so every page is
+ * treated as an Indian company. Its pages name the founders but give no
+ * profile links or location.
+ */
+
+export function stellarisSlugs(sitemapXml: string): string[] {
+  return [...new Set([...sitemapXml.matchAll(/<loc>https:\/\/www\.stellarisvp\.com\/portfolio\/([a-z0-9][a-z0-9-]{0,99})<\/loc>/g)].map((m) => m[1]))]
+}
+
+export function parseStellarisPage(html: string, slug: string): PortfolioCompany | null {
+  const name = clip(stripTags(html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)?.[1] ?? ''), 200)
+  if (!name) return null
+  const lines = decodeEntities(html.replace(/<(script|style|svg)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, '\n')).split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean)
+  const at = (pattern: RegExp, from = 0) => lines.findIndex((line, i) => i >= from && pattern.test(line))
+  const nameAt = lines.indexOf(name)
+  const founderAt = at(/^founders?$/i, Math.max(nameAt, 0))
+  const partneredAt = at(/^partnered$/i, Math.max(founderAt, 0))
+  const founders: Founder[] = founderAt < 0 ? [] : lines.slice(founderAt + 1, partneredAt > founderAt ? partneredAt : founderAt + 6)
+    .filter((line) => /^[\p{L}][\p{L}'’. -]{2,60}$/u.test(line) && line.split(' ').length >= 2 && !/^(no items found|co-investor|stellaris team)/i.test(line))
+    .map((full) => ({ source_id: `stellaris:${full.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`, full_name: clip(full, 200)!, title: 'Founder', bio: null, avatar_url: null, linkedin_url: null, twitter_url: null }))
+  const website = httpsUrl(html.match(/aria-label="company website"[^>]*href="(https?:[^"]+)"/)?.[1] ?? html.match(/href="(https?:[^"]+)"[^>]*aria-label="company website"/)?.[1])
+  const stageAt = at(/stage$/i, Math.max(nameAt, 0))
+  const sector = nameAt >= 0 && lines[nameAt + 1] && !/^https?:/.test(lines[nameAt + 1]) ? lines[nameAt + 1] : null
+  const tagline = founderAt > 0 && !/^no items found/i.test(lines[founderAt - 1]) ? lines[founderAt - 1] : null
+  return {
+    slug, name, website, domain: domainOf(website), logo_url: null, description: clip(tagline, 6000), industry: clip(sector, 120), year_founded: null,
+    stage: stageAt >= 0 ? clip(lines[stageAt + 1], 60) : null, regions: ['India'],
+    linkedin_url: httpsUrl(html.match(/aria-label="LinkedIn"[^>]*href="(https?:\/\/[^"]*linkedin\.com[^"]*)"/)?.[1]),
+    founders: [...new Map(founders.map((f) => [f.source_id, f])).values()].slice(0, 12),
+  }
+}
+
+export const portfolioSources = {
+  peakxv: { label: 'Peak XV', sitemap: 'https://www.peakxv.com/sitemap.xml', page: (slug: string) => `https://www.peakxv.com/companies/${slug}`, slugs: portfolioSlugs, parse: parsePortfolioPage },
+  stellaris: { label: 'Stellaris', sitemap: 'https://www.stellarisvp.com/sitemap.xml', page: (slug: string) => `https://www.stellarisvp.com/portfolio/${slug}`, slugs: stellarisSlugs, parse: parseStellarisPage },
+} as const
+export type PortfolioSource = keyof typeof portfolioSources

@@ -1,8 +1,8 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { log } from '../_shared/log.ts'
 import {
-  atsFromHtml, boardJobs, boardMatches, boardSlugs, boardUrl, fromYcOss, parsePortfolioPage, personKey, portfolioSlugs, ycCompanyDetails, ycJobs, ycPageProps,
-  type Ats, type Founder, type Job, type ListedStartup, type Provider,
+  atsFromHtml, boardJobs, boardMatches, boardSlugs, boardUrl, fromYcOss, personKey, portfolioSources, ycCompanyDetails, ycJobs, ycPageProps,
+  type Ats, type Founder, type Job, type ListedStartup, type PortfolioSource, type Provider,
 } from '../_shared/startups/sources.ts'
 import { robotsAllows } from '../_shared/emails/published.ts'
 
@@ -12,7 +12,7 @@ import { robotsAllows } from '../_shared/emails/published.ts'
  * 1. Company list: when yc-oss publishes a new build, every Indian YC company is
  *    upserted with its current status. Inactive, acquired and public companies
  *    are kept but never shown.
- * 2. Portfolio: Indian companies from Peak XV's portfolio are added with their
+ * 2. Portfolio: Indian companies from a venture firm's public portfolio (Peak XV, Stellaris) are added with their
  *    founders. Pages already read are skipped for a week.
  * 3. Details: the active companies synced longest ago get their founders and
  *    open roles refreshed from their YC pages and their own job boards (found by
@@ -66,28 +66,41 @@ async function syncList(stats: Record<string, unknown>, force: boolean) {
 }
 
 
-const PORTFOLIO_BUDGET_MS = 45_000
+const PORTFOLIO_BUDGET_MS = 25_000
 const PORTFOLIO_RECHECK_DAYS = 7
 
-/** Adds Indian companies from Peak XV's portfolio. A company already known by its domain only gains founders and a backer. */
+/**
+ * Adds Indian companies from a venture firm's public portfolio. A company already
+ * known by its domain only gains founders and a backer. Each source keeps its
+ * own list of pages read, so every run continues where the last one stopped.
+ */
 async function syncPortfolio(stats: Record<string, unknown>, started: number) {
-  const sitemap = await get('https://www.peakxv.com/sitemap.xml', 30000)
-  if (!sitemap.ok) throw new Error(`peakxv sitemap returned ${sitemap.status}`)
-  const slugs = portfolioSlugs(await sitemap.text())
-  const { data: read } = await admin.from('source_pages').select('key, fetched_at').eq('source', 'peakxv').limit(5000)
-  const fresh = new Set((read ?? []).filter((row) => Date.now() - Date.parse(row.fetched_at) < PORTFOLIO_RECHECK_DAYS * 86400_000).map((row) => row.key))
+  const failures: string[] = []
+  for (const [key, source] of Object.entries(portfolioSources) as [PortfolioSource, (typeof portfolioSources)[PortfolioSource]][]) {
+    if (Date.now() - started > RUN_BUDGET_MS * 0.7) break
+    try { await syncPortfolioSource(key, source, stats, started) } catch (failure) { failures.push(`${key}: ${(failure as Error).message}`) }
+  }
+  if (failures.length) throw new Error(failures.join('; '))
+}
+
+async function syncPortfolioSource(sourceKey: PortfolioSource, source: (typeof portfolioSources)[PortfolioSource], stats: Record<string, unknown>, started: number) {
+  const sitemap = await get(source.sitemap, 30000)
+  if (!sitemap.ok) throw new Error(`${sourceKey} sitemap returned ${sitemap.status}`)
+  const slugs = source.slugs(await sitemap.text())
+  const { data: read } = await admin.from('source_pages').select('key, fetched_at, outcome').eq('source', sourceKey).limit(5000)
+  const fresh = new Set((read ?? []).filter((row) => row.outcome !== 'failed' && Date.now() - Date.parse(row.fetched_at) < PORTFOLIO_RECHECK_DAYS * 86400_000).map((row) => row.key))
   const todo = slugs.filter((slug) => !fresh.has(slug))
-  stats.portfolio_listed = slugs.length
-  stats.portfolio_left = todo.length
+  stats[`${sourceKey}_listed`] = slugs.length
+  stats[`${sourceKey}_left`] = todo.length
   const portfolioStart = Date.now()
   let added = 0, merged = 0, foreign = 0, failed = 0
   for (const slug of todo) {
-    if (Date.now() - portfolioStart > PORTFOLIO_BUDGET_MS || Date.now() - started > RUN_BUDGET_MS / 2) break
+    if (Date.now() - portfolioStart > PORTFOLIO_BUDGET_MS || Date.now() - started > RUN_BUDGET_MS * 0.7) break
     let outcome: 'ok' | 'not_india' | 'unreadable' | 'failed' = 'ok'
     try {
-      const response = await get(`https://www.peakxv.com/companies/${slug}`, 20000)
-      if (!response.ok) throw new Error(`peakxv page ${response.status}`)
-      const company = parsePortfolioPage(await response.text(), slug)
+      const response = await get(source.page(slug), 20000)
+      if (!response.ok) throw new Error(`${sourceKey} page ${response.status}`)
+      const company = source.parse(await response.text(), slug)
       if (!company) outcome = 'unreadable'
       else if (!company.regions.includes('India')) { outcome = 'not_india'; foreign++ }
       else {
@@ -95,14 +108,14 @@ async function syncPortfolio(stats: Record<string, unknown>, started: number) {
         let startupId = existing?.id as string | undefined
         if (existing) {
           merged++
-          await admin.from('startups').update({ backers: [...new Set([...(existing.backers ?? []), 'Peak XV'])], linkedin_url: existing.linkedin_url ?? company.linkedin_url }).eq('id', existing.id)
+          await admin.from('startups').update({ backers: [...new Set([...(existing.backers ?? []), source.label])], linkedin_url: existing.linkedin_url ?? company.linkedin_url }).eq('id', existing.id)
         } else {
           const taken = (await admin.from('startups').select('id').eq('slug', company.slug).maybeSingle()).data
           const row = {
-            source: 'peakxv', source_id: company.slug, slug: taken ? `${company.slug}-px` : company.slug, name: company.name, website: company.website, domain: company.domain,
+            source: sourceKey, source_id: company.slug, slug: taken ? `${company.slug}-${sourceKey.slice(0, 2)}` : company.slug, name: company.name, website: company.website, domain: company.domain,
             logo_url: company.logo_url, one_liner: company.description ? company.description.split(/(?<=[.!?])\s/)[0].slice(0, 500) : null, description: company.description,
             industry: company.industry, industries: company.industry ? [company.industry] : [], locations: 'India', year_founded: company.year_founded, stage: company.stage,
-            status: 'active', backers: ['Peak XV'], source_url: `https://www.peakxv.com/companies/${company.slug}`, linkedin_url: company.linkedin_url,
+            status: 'active', backers: [source.label], source_url: source.page(company.slug), linkedin_url: company.linkedin_url,
             list_synced_at: new Date().toISOString(), updated_at: new Date().toISOString(),
           }
           const { data, error } = await admin.from('startups').upsert(row, { onConflict: 'source,source_id' }).select('id').single()
@@ -116,11 +129,12 @@ async function syncPortfolio(stats: Record<string, unknown>, started: number) {
           const fresh: Founder[] = []
           for (const founder of company.founders) {
             const same = known.get(personKey(founder.full_name))
-            if (!same) fresh.push(founder)
-            else if (!same.linkedin_url && founder.linkedin_url) await admin.from('startup_founders').update({ linkedin_url: founder.linkedin_url }).eq('id', same.id)
+            if (!same) { fresh.push(founder); known.set(personKey(founder.full_name), { id: '', full_name: founder.full_name, linkedin_url: founder.linkedin_url }) }
+            else if (same.id && !same.linkedin_url && founder.linkedin_url) await admin.from('startup_founders').update({ linkedin_url: founder.linkedin_url }).eq('id', same.id)
           }
-          if (fresh.length) {
-            const { error } = await admin.from('startup_founders').upsert(fresh.map((f) => ({ ...f, startup_id: startupId, is_active: true, last_seen_at: new Date().toISOString() })), { onConflict: 'startup_id,source_id' })
+          const unique = [...new Map(fresh.map((f) => [f.source_id, f])).values()]
+          if (unique.length) {
+            const { error } = await admin.from('startup_founders').upsert(unique.map((f) => ({ ...f, source: sourceKey, startup_id: startupId, is_active: true, last_seen_at: new Date().toISOString() })), { onConflict: 'startup_id,source_id' })
             if (error) throw new Error(`portfolio founder upsert failed: ${error.message}`)
           }
         }
@@ -129,11 +143,11 @@ async function syncPortfolio(stats: Record<string, unknown>, started: number) {
       outcome = 'failed'; failed++
       log('warn', 'portfolio_page_failed', { slug, error: (failure as Error).message })
     }
-    await admin.from('source_pages').upsert({ source: 'peakxv', key: slug, outcome, fetched_at: new Date().toISOString() })
+    await admin.from('source_pages').upsert({ source: sourceKey, key: slug, outcome, fetched_at: new Date().toISOString() })
     await sleep(PAGE_GAP_MS)
   }
-  stats.portfolio_added = added; stats.portfolio_merged = merged; stats.portfolio_not_india = foreign; stats.portfolio_failed = failed
-  if (failed) throw new Error(`${failed} portfolio pages failed`)
+  for (const [name, value] of Object.entries({ added, merged, not_india: foreign, failed })) stats[`${sourceKey}_${name}`] = value
+  if (failed) throw new Error(`${failed} ${sourceKey} pages failed`)
 }
 
 type Due = { id: string; source: string; slug: string; domain: string | null; source_url: string | null; ats_provider: string | null; ats_slug: string | null; ats_checked_at: string | null; is_hiring: boolean }
