@@ -74,6 +74,7 @@ function completedProfile() {
     user_id: id, next_step: 3, completed_at: '2026-12-06T06:00:00Z', revision: 3,
     display_name: 'Avery', opportunities: ['internship'], interests: ['design'],
     direction: 'Climate tech', education_stage: 'independent', background: 'Organized a makerspace.',
+    resume: null, resume_document_id: null,
   }
 }
 
@@ -158,7 +159,7 @@ async function setup(t, options = {}) {
       if (state.conflict || (state.profile?.revision ?? 0) !== payload.p_expected_revision) return fail('40001', 409)
       const previous = state.profile ?? {
         user_id: id, next_step: 1, revision: 0, display_name: '', opportunities: [],
-        interests: [], direction: '', education_stage: null, background: '', completed_at: null,
+        interests: [], direction: '', education_stage: null, background: '', completed_at: null, resume: null, resume_document_id: null,
       }
       state.profile = {
         ...previous, ...payload.p_values, revision: previous.revision + 1,
@@ -205,7 +206,7 @@ test('email signup confirms across browser sessions and gates new users', async 
   assert.equal(secondState.verifications.length, 0, 'a GET must not consume the email link')
   assert.equal(new URL(second.url()).search, '')
   await second.getByRole('button', { name: 'Confirm email' }).click()
-  await second.waitForURL('**/app/onboarding/goals')
+  await second.waitForURL('**/app/onboarding/resume')
   assert.equal(secondState.verifications[0].type, 'email')
 })
 
@@ -214,26 +215,28 @@ test('mobile onboarding saves each step, resumes after reload, and preserves a p
   await page.goto(app + '/app/profile')
   await page.waitForURL('**/login?next=*')
   await login(page)
-  await page.waitForURL('**/app/onboarding/goals?next=*')
+  await page.waitForURL('**/app/onboarding/resume?next=*')
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)
   await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await page.getByRole('alert').getByText('Upload or paste your resume', { exact: false }).waitFor()
+  await page.getByRole('button', { name: 'I don’t have a resume yet' }).click()
+  await page.waitForURL('**/app/onboarding/profile?next=*')
+  await page.goto(app + '/app/onboarding?next=%2Fapp%2Fprofile')
+  await page.waitForURL('**/app/onboarding/profile?next=*')
+  assert.equal(await page.getByLabel('What should we call you?').inputValue(), 'Avery')
+  await page.getByLabel('Where are you now?').selectOption('vocational')
+  await page.getByLabel('Something you’ve worked on').fill('Built a tool for the campus makerspace.')
+  await capture(page, 'onboarding-profile-mobile')
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await page.waitForURL('**/app/onboarding/goals?next=*')
+  assert.equal(state.profile.background, 'Built a tool for the campus makerspace.')
+  await page.getByRole('button', { name: 'Open workspace' }).click()
   await page.getByRole('alert').getByText('Choose an option', { exact: false }).waitFor()
   await page.getByText('Still exploring', { exact: true }).click()
   await page.getByText('Internships', { exact: true }).click()
   assert.equal(await page.getByRole('checkbox', { name: 'Still exploring' }).isChecked(), false)
   await page.getByRole('checkbox', { name: 'Design', exact: true }).press('Space')
   await capture(page, 'onboarding-goals-mobile')
-  await page.getByRole('button', { name: 'Continue', exact: true }).click()
-  await page.waitForURL('**/app/onboarding/background?next=*')
-  await page.goto(app + '/app/onboarding?next=%2Fapp%2Fprofile')
-  await page.waitForURL('**/app/onboarding/background?next=*')
-  assert.equal(await page.getByLabel('What should we call you?').inputValue(), 'Avery')
-  await page.getByLabel('Where are you now?').selectOption('vocational')
-  await page.getByLabel('Something you’ve worked on').fill('Built a tool for the campus makerspace.')
-  await page.getByRole('button', { name: 'Continue', exact: true }).click()
-  await page.waitForURL('**/app/onboarding/review?next=*')
-  await page.getByText('Built a tool for the campus makerspace.', { exact: true }).waitFor()
-  await capture(page, 'onboarding-review-mobile')
   assert.equal(state.profile.completed_at, null)
   await page.getByRole('button', { name: 'Open workspace' }).click()
   await page.waitForURL('**/app/profile')
@@ -252,15 +255,16 @@ test('Google uses PKCE, blocks external next URLs, and sends returning users to 
   await page.waitForURL('**/app')
   assert.equal(state.exchanges.length, 1)
   assert(state.exchanges[0].code_verifier.length >= 43)
-  await page.goto(app + '/app/onboarding/review')
+  await page.goto(app + '/app/onboarding/goals')
   await page.waitForURL('**/app')
-  await page.goto(app + '/app/profile/edit')
-  await page.waitForURL('**/app/profile/edit/goals')
-  await page.getByLabel('Anything more specific?').fill('Education technology')
-  await page.getByRole('button', { name: 'Continue', exact: true }).click()
-  await page.waitForURL('**/app/profile/edit/background')
+  await page.goto(app + '/app/profile/edit/goals')
+  await page.getByLabel('Anything more specific? (optional)').fill('Education technology')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.waitForURL('**/app/profile')
   assert.equal(state.profile.direction, 'Education technology')
   assert(state.profile.completed_at)
+  await page.goto(app + '/app/profile/edit')
+  await page.waitForURL('**/app/profile/edit/resume')
 })
 
 test('password reset uses an isolated session, updates the password, and revokes refresh sessions', async (t) => {
@@ -294,35 +298,32 @@ test('password reset uses an isolated session, updates the password, and revokes
 
 test('a premature link, network failures, and a concurrent edit have recoverable UI', async (t) => {
   const { page, state } = await setup(t)
-  await page.goto(app + '/login?next=%2Fapp%2Fonboarding%2Freview')
+  await page.goto(app + '/login?next=%2Fapp%2Fonboarding%2Fgoals')
   state.failRead = true
   await login(page)
   await page.getByRole('heading', { name: 'We couldn’t load your profile' }).waitFor()
   state.failRead = false
   await page.getByRole('button', { name: 'Try again' }).click()
-  await page.waitForURL('**/app/onboarding/goals')
-  await page.getByText('First full-time role', { exact: true }).click()
-  await page.getByRole('checkbox', { name: 'Product', exact: true }).press('Space')
-  await capture(page, 'onboarding-goals-desktop')
+  await page.waitForURL('**/app/onboarding/resume')
+  await capture(page, 'onboarding-resume-desktop')
   state.failSave = true
-  await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await page.getByRole('button', { name: 'I don’t have a resume yet' }).click()
   await page.getByRole('alert').getByText('Your answers are still here.', { exact: false }).waitFor()
-  assert(await page.getByRole('checkbox', { name: 'First full-time role' }).isChecked())
+  assert.equal(new URL(page.url()).pathname, '/app/onboarding/resume')
   state.failSave = false
   state.conflict = true
-  await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await page.getByRole('button', { name: 'I don’t have a resume yet' }).click()
   await page.getByRole('alert').getByText('another tab or device', { exact: false }).waitFor()
   state.conflict = false
   await page.getByRole('button', { name: 'Reload profile' }).click()
-  await page.getByRole('checkbox', { name: 'First full-time role' }).waitFor()
-  assert.equal(await page.getByRole('checkbox', { name: 'First full-time role' }).isChecked(), false)
+  await page.getByRole('heading', { name: 'Start with your resume.' }).waitFor()
 })
 
 test('the landing Google action starts sign-in directly', async (t) => {
   const { page, state } = await setup(t)
   await page.goto(app)
   await page.getByRole('button', { name: 'Sign up with Google' }).click()
-  await page.waitForURL('**/app/onboarding/goals')
+  await page.waitForURL('**/app/onboarding/resume')
   assert.equal(state.exchanges.length, 1)
 })
 
@@ -349,7 +350,7 @@ test('the default confirmation link works in another tab of the signup browser',
   const callback = await page.context().newPage()
   await callback.goto(app + '/auth/confirm?code=test-confirmation-code')
   await callback.getByRole('button', { name: 'Confirm email' }).click()
-  await callback.waitForURL('**/app/onboarding/goals')
+  await callback.waitForURL('**/app/onboarding/resume')
   assert.equal(state.exchanges[0].auth_code, 'test-confirmation-code')
   assert(state.exchanges[0].code_verifier.length >= 43)
 })
@@ -385,56 +386,53 @@ async function inView(locator, height) {
   return box.y >= 0 && box.y + box.height <= height
 }
 
+async function toGoals(page) {
+  await page.getByRole('button', { name: 'I don’t have a resume yet' }).click()
+  await page.waitForURL('**/app/onboarding/profile')
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await page.waitForURL('**/app/onboarding/goals')
+}
+
 test('every onboarding step fits common laptop windows without scrolling', async (t) => {
-  const { page } = await setup(t)
   for (const [width, height] of [[1440, 905], [1280, 720], [1366, 768], [1920, 1080]]) {
+    const { page } = await setup(t)
     await page.setViewportSize({ width, height })
-    await page.goto(app + (width === 1440 ? '/login' : '/app/onboarding/goals'))
-    if (width === 1440) await login(page)
-    await page.waitForURL('**/app/onboarding/goals')
-    await page.getByRole('heading', { name: 'What’s next for you?' }).waitFor()
-    if (width === 1440) await page.getByText('Internships', { exact: true }).click()
-    for (const [step, action] of [['goals', 'Continue'], ['background', 'Continue'], ['review', 'Open workspace']]) {
+    await page.goto(app + '/login')
+    await login(page)
+    for (const [step, action] of [['resume', 'Continue'], ['profile', 'Continue'], ['goals', 'Open workspace']]) {
       await page.waitForURL(`**/app/onboarding/${step}`)
       await page.locator('h1').waitFor()
       const layout = await onboardingLayout(page)
       assert.equal(layout.overflow, 0, `${step} scrolls by ${layout.overflow}px at ${width}x${height}`)
       assert.equal(layout.innerScrollers, 0, `${step} has an inner scrollbar at ${width}x${height}`)
-      const button = page.getByRole('button', { name: action, exact: true })
-      assert(await inView(button, height), `${action} is cut off at ${width}x${height}`)
-      if (step === 'review') break
-      await button.click()
+      assert(await inView(page.getByRole('button', { name: action, exact: true }), height), `${action} is cut off at ${width}x${height}`)
+      if (step === 'resume') await page.getByRole('button', { name: 'I don’t have a resume yet' }).click()
+      else if (step === 'profile') await page.getByRole('button', { name: 'Continue', exact: true }).click()
     }
-    await page.goto(app + '/app/onboarding/goals')
   }
 })
 
 test('short desktop windows scroll the page with the action bar pinned', async (t) => {
   const { page } = await setup(t)
-  await page.setViewportSize({ width: 1280, height: 540 })
   await page.goto(app + '/login')
   await login(page)
-  await page.waitForURL('**/app/onboarding/goals')
+  await page.waitForURL('**/app/onboarding/resume')
+  await toGoals(page)
+  await page.setViewportSize({ width: 1280, height: 540 })
   await page.getByText('Internships', { exact: true }).click()
-  const continueButton = page.getByRole('button', { name: 'Continue', exact: true })
+  const action = page.getByRole('button', { name: 'Open workspace', exact: true })
   const layout = await onboardingLayout(page)
   assert(layout.overflow > 0, 'the page should be taller than a 540px window')
   assert.equal(layout.innerScrollers, 0)
-  assert(await inView(continueButton, 540), 'Continue stays visible before scrolling')
-
+  assert(await inView(action, 540), 'the action stays visible before scrolling')
   const preview = page.locator('aside')
   const previewTop = await preview.evaluate((panel) => panel.getBoundingClientRect().top)
   await page.mouse.move(300, 300)
   await page.mouse.wheel(0, 1200)
   await page.waitForFunction(() => window.scrollY > 0)
-  assert(await inView(continueButton, 540), 'Continue stays visible after scrolling')
+  assert(await inView(action, 540), 'the action stays visible after scrolling')
   const previewShift = Math.abs(await preview.evaluate((panel) => panel.getBoundingClientRect().top) - previewTop)
   assert(previewShift < 1, `the photo panel should stay pinned, moved ${previewShift}px`)
-
-  await continueButton.click()
-  await page.waitForURL('**/app/onboarding/background')
-  await page.getByRole('heading', { name: 'Start with what you know.' }).waitFor()
-  assert.equal(await page.evaluate(() => window.scrollY), 0)
 })
 
 test('mobile onboarding scrolls as a normal page with Continue in reach', async (t) => {
@@ -442,16 +440,17 @@ test('mobile onboarding scrolls as a normal page with Continue in reach', async 
   await page.setViewportSize({ width: 360, height: 640 })
   await page.goto(app + '/login')
   await login(page)
-  await page.waitForURL('**/app/onboarding/goals')
+  await page.waitForURL('**/app/onboarding/resume')
+  await toGoals(page)
   const layout = await onboardingLayout(page)
   assert(layout.overflow > 0)
   assert.equal(layout.innerScrollers, 0)
   assert.equal(await page.locator('aside').isVisible(), false)
-  const continueButton = page.getByRole('button', { name: 'Continue', exact: true })
-  assert(await inView(continueButton, 640))
+  const action = page.getByRole('button', { name: 'Open workspace', exact: true })
+  assert(await inView(action, 640))
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
   assert(await page.evaluate(() => window.scrollY > 0))
-  assert(await inView(continueButton, 640))
+  assert(await inView(action, 640))
   assert(await page.getByLabel('Anything more specific? (optional)').isVisible())
 })
 
@@ -473,7 +472,7 @@ test('onboarding shows the Google account photo and ignores photos from other ho
     await page.route('https://tracker.example/**', () => assert.fail('a photo from an untrusted host was requested'))
     await page.goto(app + '/login')
     await login(page)
-    await page.waitForURL('**/app/onboarding/goals')
+    await page.waitForURL('**/app/onboarding/resume')
     const card = page.locator('aside')
     const photo = card.locator('img[referrerpolicy="no-referrer"]')
     if (src) {
