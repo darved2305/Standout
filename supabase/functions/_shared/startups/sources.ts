@@ -63,6 +63,8 @@ export function httpsUrl(value: unknown): string | null {
   try {
     const url = new URL(value.trim().startsWith('http') ? value.trim() : `https://${value.trim()}`)
     if (url.protocol !== 'https:' && url.protocol !== 'http:') return null
+    // "https://company/thumb/missing.png" is YC's placeholder with its host stripped: no real host has no dot.
+    if (!url.hostname.includes('.') || /\/missing\.(png|jpg|svg)$/i.test(url.pathname)) return null
     url.protocol = 'https:'
     return url.href
   } catch {
