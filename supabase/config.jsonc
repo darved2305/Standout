@@ -402,7 +402,7 @@
         "client_id": "729054330945-qc96e4s1r340e9vhdthc4dgra5qdeebt.apps.googleusercontent.com",
         // The secret is read from supabase/.env, which is never committed.
         "secret": "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)",
-        "enabled": false
+        "enabled": true
       }
     },
 
