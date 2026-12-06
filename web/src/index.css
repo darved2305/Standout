@@ -1,0 +1,79 @@
+@import "tailwindcss";
+@import "./styles/brand.css";
+@import "@fontsource/cal-sans/400.css";
+@import "@fontsource-variable/inter";
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply bg-canvas font-sans text-ink;
+    font-feature-settings: "cv11", "ss01";
+  }
+  ::selection {
+    background: var(--color-ink);
+    color: var(--color-canvas);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* Display headings: Cal Sans with Cal.com's tight tracking. */
+  .display {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+    line-height: 1.08;
+  }
+  /* Grainy monochrome "photo" backdrop used behind product media. */
+  .photo {
+    position: relative;
+    isolation: isolate;
+    background:
+      radial-gradient(120% 80% at 15% 10%, #d9d9d6 0%, transparent 55%),
+      radial-gradient(90% 70% at 85% 90%, #8f8f8a 0%, transparent 60%),
+      radial-gradient(60% 50% at 70% 25%, #f1f1ee 0%, transparent 60%),
+      linear-gradient(160deg, #c9c9c5 0%, #a8a8a3 55%, #7d7d78 100%);
+  }
+  .photo::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image: url("/noise.png");
+    background-size: 128px 128px;
+    opacity: 0.55;
+  }
+  .photo-dark {
+    background:
+      radial-gradient(80% 60% at 20% 20%, #4a4a46 0%, transparent 60%),
+      radial-gradient(70% 60% at 80% 80%, #2a2a27 0%, transparent 60%),
+      linear-gradient(160deg, #3a3a37 0%, #1d1d1b 100%);
+  }
+  /* Skip layout and paint for off-screen sections (big win on low-end laptops). */
+  .cv-auto {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 900px;
+  }
+  .hairline {
+    border: 1px solid var(--color-line);
+  }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+  .no-scrollbar { scrollbar-width: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

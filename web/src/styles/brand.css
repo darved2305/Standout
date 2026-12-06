@@ -1,0 +1,71 @@
+/*
+ * Standout brand tokens. THE single source of truth for colour, type,
+ * radius and shadow. Every component reads from these; never hard-code a hex.
+ * A JS mirror for charts and canvas lives in src/brand/colors.ts.
+ *
+ * Palette: monochrome ink on white (Cal.com-style restraint). Colour is used
+ * only for meaning (status), never for decoration.
+ */
+@theme {
+  /* Typography */
+  --font-display: "Cal Sans", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+
+  /* Ink (text and primary surfaces) */
+  --color-ink: #242424;          /* primary text, primary buttons */
+  --color-ink-strong: #0a0a0b;   /* page titles in the app */
+  --color-ink-muted: #666666;    /* secondary text */
+  --color-ink-subtle: #8c8c8c;   /* tertiary text, placeholders */
+  --color-ink-faint: #b4b4b4;    /* disabled, step titles not yet active */
+
+  /* Surfaces */
+  --color-canvas: #ffffff;       /* marketing page, cards, app panel */
+  --color-surface: #f4f4f4;      /* nav pill, step cards, muted panels */
+  --color-surface-2: #ececec;    /* hover on surface, calendar-style tiles */
+  --color-surface-app: #f9f9f9;  /* post-login app background */
+  --color-night: #111111;        /* footer and dark sections */
+  --color-night-2: #1c1c1c;
+
+  /* Lines */
+  --color-line: rgb(36 36 36 / 0.08);
+  --color-line-strong: #e5e7eb;
+
+  /* Meaning (status) */
+  --color-verified: #16a34a;     /* verified email, supported claim */
+  --color-verified-soft: #dcfce7;
+  --color-likely: #2563eb;       /* likely email */
+  --color-likely-soft: #dbeafe;
+  --color-risky: #d97706;        /* catch-all-risky, unverified claim */
+  --color-risky-soft: #fef3c7;
+  --color-unknown: #737373;
+  --color-unknown-soft: #f0f0f0;
+  --color-invalid: #dc2626;      /* invalid email, blocked claim */
+  --color-invalid-soft: #fee2e2;
+  --color-live: #22c55e;         /* "online" dots */
+
+  /* Radius */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 10px;   /* small buttons, inputs */
+  --radius-lg: 12px;   /* buttons */
+  --radius-xl: 14px;   /* large buttons */
+  --radius-2xl: 16px;  /* app panel, cards */
+  --radius-3xl: 18px;  /* floating nav */
+  --radius-4xl: 24px;  /* media panels */
+
+  /* Shadow */
+  --shadow-button: inset 0 1px 0 0 rgb(255 255 255 / 0.16), 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --shadow-soft: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --shadow-card: 0 1px 2px 0 rgb(0 0 0 / 0.04), 0 8px 24px -12px rgb(0 0 0 / 0.12);
+  --shadow-float: 0 2px 4px 0 rgb(0 0 0 / 0.04), 0 24px 48px -16px rgb(0 0 0 / 0.22);
+
+  /* Motion */
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --animate-marquee: marquee 40s linear infinite;
+  @keyframes marquee {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
+  }
+}
