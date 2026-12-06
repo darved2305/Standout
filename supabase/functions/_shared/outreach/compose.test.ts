@@ -44,6 +44,13 @@ test('a student with no resume still gets a draft from company facts', () => {
   assert.deepEqual(verifyDraft(draft, buildFacts(c), c, []), [])
 })
 
+test('the fallback template reads as a sentence, not a pasted bullet', () => {
+  const c = ctx({ job: null, founder: { full_name: 'Ravi Kumar', title: null, bio: null } })
+  const { body } = templateDraft(c, buildFacts(c))
+  assert.match(body, /I'm Riya Sharma\. I built Mandi Price Watch using Python, FastAPI\./)
+  assert.doesNotMatch(body, /1,200/)
+})
+
 test('the fallback template always passes its own verifier', () => {
   for (const c of [ctx(), ctx({ job: null }), ctx({ founder: { full_name: 'Ravi', title: null, bio: null } })]) {
     const facts = buildFacts(c)

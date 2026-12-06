@@ -255,7 +255,7 @@ async function main() {
             method: 'POST', headers: { prefer: 'resolution=merge-duplicates,return=minimal' },
             body: JSON.stringify(found.map((f) => ({
               founder_id: founder.id, email: f.email, status: f.verdict.status, confidence: f.verdict.confidence, method: f.verdict.method,
-              pattern: f.pattern, evidence_url: f.evidence, rcpt: f.rcpt, is_best: f === top, checked_at: new Date().toISOString(),
+              pattern: f.pattern, evidence_url: f.evidence, rcpt: f.rcpt, is_best: f.email === top.email, checked_at: new Date().toISOString(),
             }))),
           })
         }

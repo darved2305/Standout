@@ -123,7 +123,8 @@ export function templateDraft(ctx: Context, facts: Fact[]): Draft {
   const tie = facts.find((f) => f.side === 'tie')
   const proof = facts.find((f) => f.side === 'you' && /^Built /.test(f.text)) ?? facts.find((f) => f.side === 'you' && f.source.includes('Experience')) ?? facts.find((f) => f.side === 'you')
   const hook = tie ? `${tie.text}.` : ctx.startup.one_liner ? `I have been following what ${ctx.startup.name} is doing: ${clip(ctx.startup.one_liner, 120).replace(/\.$/, '')}.` : `I would like to learn more about ${ctx.startup.name}.`
-  const who = `I'm ${ctx.display_name}${proof ? `. ${proof.text.replace(/\.$/, '')}.` : '.'}`
+  const proofText = proof ? (/^Built /.test(proof.text) ? `I built ${proof.text.slice(6).split(': ')[0]}` : `Background: ${proof.text}`).replace(/\.$/, '') : ''
+  const who = `I'm ${ctx.display_name}${proofText ? `. ${proofText}.` : '.'}`
   const ask = ctx.job ? `I noticed you are hiring for ${ctx.job.title}. Is it open to someone like me, and could I send a few lines on how I would approach it?` : `Would you be open to a 15-minute chat this week?`
   return {
     subject: clip(ctx.job ? `${ctx.job.title} at ${ctx.startup.name}` : `Note for ${ctx.startup.name}`, 60),

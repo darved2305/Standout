@@ -463,7 +463,9 @@
   "functions": {
     "resume-parse": { "verify_jwt": false },
     "account-delete": { "verify_jwt": false },
-    "startups-sync": { "verify_jwt": false }
+    "startups-sync": { "verify_jwt": false },
+    "draft-email": { "verify_jwt": false },
+    "send-test": { "verify_jwt": false }
   },
 
   "edge_runtime": {
