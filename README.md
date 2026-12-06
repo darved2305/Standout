@@ -2,7 +2,16 @@
 
 Standout helps students turn what they’ve built into a reason for a founder to meet them. It finds startups worldwide that fit their interests and helps them write a personal introduction that shows why they chose that team and what they could contribute, backed by real work.
 
-The landing page, accounts, and private student workspace are implemented. Founder discovery and outreach are the next product milestones.
+Students add a resume, then see Indian startups and founders ranked by fit, with the reasons. They write a draft built only from verified facts, send a **test to themselves** (the server refuses any other recipient), and track what happens next, including reading a founder's reply.
+
+| Screen | What it does |
+| --- | --- |
+| Discover | Startups ranked by how well their open roles fit the student; live from the database |
+| People | Founders ranked by what they share with the student, with email status |
+| Startup page | Founders, open roles, why it fits, one-click draft |
+| Email | The draft, the facts it rests on, test send, reply assistant |
+| Pipeline | Drafts, Sent, Replied, Call, Won, Closed with next steps |
+| Data and method | Live counts, email-status mix, how addresses are found, cost per 1,000 |
 
 ## Run locally
 
@@ -75,12 +84,33 @@ render scans to images                       per-user rate limit (Postgres token
 
 Set them with `supabase secrets set --env-file <file>`. Deploy with `supabase db push` and `supabase functions deploy resume-parse account-delete`.
 
+## Data pipeline
+
+All data is public and read at a polite pace (`robots.txt` honoured, an identifying User-Agent). Scheduled edge functions refresh it every 10 minutes (`pg_cron`; the URL and shared secret live in Vault).
+
+| Function | Job |
+| --- | --- |
+| `startups-sync` | Indian YC companies and their founders and roles; Peak XV and Stellaris portfolio pages; company job boards found from each company's own site |
+| `founders-enrich` | Founders from a company's about and team pages, each with a quote that appears on the page |
+| `jobs-enrich` | Open roles from careers pages for companies with no job-board feed, each with a quote |
+| `draft-email`, `send-test`, `reply-assist` | Called by the signed-in student |
+
+Founder email checking runs on a laptop, because cloud hosts block outbound port 25:
+
+```sh
+node supabase/pipeline/emails.ts --limit 100      # reads supabase/.env.test; add --dry to preview
+```
+
+It reads the company's published addresses, looks up mail servers, and asks them whether each likely address exists (it stops before sending anything). Results, with the evidence, are stored per founder.
+
+Extra function secrets: `RESEND_API_KEY` (test sends), `SYNC_SECRET` (scheduled jobs). Deploy with `supabase functions deploy <name>` and `supabase db push`.
+
 ## Checks
 
 ```sh
 pnpm --dir web build
 pnpm --dir web lint
-pnpm --dir web test        # app flows in Chrome + resume rules
+pnpm --dir web test        # app flows in Chrome, ranking, and every rule in supabase/functions/_shared
 pnpm --dir web test:db     # migrations and database rules on a disposable Postgres
 pnpm --dir web test:live   # real Supabase, function and models; needs supabase/.env.test
 pnpm --dir web fixtures    # rebuild the test resumes (PDF, Word, scans, photos, broken files)
