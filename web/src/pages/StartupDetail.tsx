@@ -30,6 +30,7 @@ export default function StartupDetail() {
     return () => { active = false }
   }, [founderKey])
   useEffect(() => { document.title = startup ? `${startup.name} | Standout` : 'Startup | Standout' }, [startup])
+  useEffect(() => { if (startup && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: 'center' }) }, [startup])
 
   if (state.kind === 'loading') return <main className="mx-auto max-w-4xl px-5 pt-14 sm:px-8"><div className="h-64 animate-pulse rounded-2xl border border-line-strong bg-canvas" /></main>
   if (state.kind === 'error') return (
@@ -97,7 +98,7 @@ export default function StartupDetail() {
           : (
             <ul className="mt-3 grid gap-3 sm:grid-cols-2">
               {startup.startup_founders.map((founder) => (
-                <li key={founder.id} className="rounded-2xl border border-line-strong bg-canvas p-4">
+                <li key={founder.id} id={`f-${founder.id}`} className="scroll-mt-6 rounded-2xl border border-line-strong bg-canvas p-4 target:ring-2 target:ring-ink/20">
                   <div className="flex items-center gap-3">
                     <UserAvatar name={founder.full_name} photo={safeLink(founder.avatar_url) ?? undefined} className="size-11 rounded-full" />
                     <div className="min-w-0">

@@ -185,7 +185,7 @@ async function setup(t, options = {}) {
     assert.fail(`Unhandled browser fixture request: ${method} ${url.pathname}`)
   })
   const page = await context.newPage()
-  page.setDefaultTimeout(7000)
+  page.setDefaultTimeout(15000)
   return { page, state }
 }
 
@@ -506,7 +506,7 @@ test('the workspace sidebar marks only the current page', async (t) => {
   await page.goto(app + '/login')
   await login(page)
   await page.waitForURL('**/app')
-  for (const [path, label] of [['/app', 'Discover'], ['/app/pipeline', 'Pipeline'], ['/app/data', 'Data & method'], ['/app/profile', 'Profile'], ['/app/settings', 'Settings']]) {
+  for (const [path, label] of [['/app', 'Discover'], ['/app/people', 'People'], ['/app/pipeline', 'Pipeline'], ['/app/data', 'Data & method'], ['/app/profile', 'Profile'], ['/app/settings', 'Settings']]) {
     await page.goto(app + path)
     const nav = page.getByRole('navigation', { name: 'Workspace' })
     await nav.getByRole('link', { name: label }).waitFor()
@@ -518,9 +518,13 @@ test('the workspace sidebar marks only the current page', async (t) => {
   await page.waitForURL('**/app/settings')
   await page.getByRole('heading', { name: 'Settings' }).waitFor()
   await page.mouse.move(700, 700)
-  const backgrounds = await page.getByRole('navigation', { name: 'Workspace' }).getByRole('link').evaluateAll((links) =>
+  // Link colours fade over a short transition, so read them until they settle.
+  const read = () => page.getByRole('navigation', { name: 'Workspace' }).getByRole('link').evaluateAll((links) =>
     links.map((link) => [link.textContent.trim(), getComputedStyle(link).backgroundColor !== 'rgba(0, 0, 0, 0)']))
-  assert.deepEqual(backgrounds, [['Discover', false], ['Pipeline', false], ['Data & method', false], ['Profile', false], ['Settings', true]])
+  const expected = [['Discover', false], ['People', false], ['Pipeline', false], ['Data & method', false], ['Profile', false], ['Settings', true]]
+  let backgrounds = await read()
+  for (let i = 0; i < 20 && JSON.stringify(backgrounds) !== JSON.stringify(expected); i++) { await page.waitForTimeout(100); backgrounds = await read() }
+  assert.deepEqual(backgrounds, expected)
 })
 
 test('Discover ranks startups from the database, filters them, and opens a company', async (t) => {

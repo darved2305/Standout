@@ -17,6 +17,7 @@ const WorkspaceLayout = lazy(() => import('@/pages/WorkspaceLayout'))
 const AppHome = lazy(() => import('@/pages/AppHome'))
 const Discover = lazy(() => import('@/pages/Discover'))
 const Composer = lazy(() => import('@/pages/Composer'))
+const People = lazy(() => import('@/pages/People'))
 const DataMethod = lazy(() => import('@/pages/DataMethod'))
 const Pipeline = lazy(() => import('@/pages/Pipeline'))
 const StartupDetail = lazy(() => import('@/pages/StartupDetail'))
@@ -50,6 +51,7 @@ export default function App() {
                     <Route index element={<Discover />} />
                     <Route path="startups/:slug" element={<StartupDetail />} />
                     <Route path="outreach/:id" element={<Composer />} />
+                    <Route path="people" element={<People />} />
                     <Route path="pipeline" element={<Pipeline />} />
                     <Route path="data" element={<DataMethod />} />
                     <Route path="profile" element={<AppHome profilePage />} />
