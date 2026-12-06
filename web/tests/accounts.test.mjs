@@ -546,7 +546,7 @@ test('Discover ranks startups from the database, filters them, and opens a compa
   await page.getByText('Product Designer').first().waitFor()
   await page.getByRole('button', { name: 'Write email' }).waitFor()
   await page.goto(app + '/app/startups/not-a-company')
-  await page.getByRole('heading', { name: 'This page doesn’t exist.' }).waitFor()
+  await page.getByRole('heading', { name: /This page doesn.t exist/ }).waitFor()
 })
 
 test('Discover shows a retry when the list can’t load', async (t) => {
