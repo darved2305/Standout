@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type TextareaHTMLAttributes } from 'react'
 import { AlertTriangle, ChevronRight, Plus, Trash2, X } from 'lucide-react'
 import { linkKind, normalizeUrl } from '@shared/resume/contacts.ts'
 import { parseResumeDate, parseSpan } from '@shared/resume/dates.ts'
@@ -114,6 +114,19 @@ function tidy(def: SectionDef, entries: Entry[]): Entry[] {
 /* Inputs ------------------------------------------------------------------------- */
 
 const inputClass = 'h-10 w-full rounded-lg border border-line-strong bg-canvas px-3 text-base outline-none focus:border-ink focus:ring-2 focus:ring-ink/10 sm:text-sm'
+const areaClass = 'block w-full resize-none overflow-hidden rounded-lg border border-line-strong bg-canvas px-3 py-2 text-base leading-relaxed outline-none focus:border-ink focus:ring-2 focus:ring-ink/10 sm:text-sm'
+
+/** A textarea that grows with its text, so nothing is ever clipped or scrolled inside it. */
+function AutoTextarea({ className, value, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const ref = useRef<HTMLTextAreaElement>(null)
+  useLayoutEffect(() => {
+    const node = ref.current
+    if (!node) return
+    node.style.height = 'auto'
+    node.style.height = `${node.scrollHeight + 2}px`
+  }, [value])
+  return <textarea ref={ref} rows={2} value={value} className={cn(areaClass, className)} {...props} />
+}
 
 function Labeled({ label, hint, children, error }: { label: string; hint?: string; children: ReactNode; error?: string | null }) {
   return (
@@ -145,7 +158,7 @@ function EntryEditor({ def, entry, onChange, onRemove, index }: { def: SectionDe
           <div key={field.key} className={cn(field.max > 600 && 'sm:col-span-2')}>
             <Labeled label={field.label}>
               {field.max > 600
-                ? <textarea rows={3} maxLength={field.max} value={text(entry[field.key])} placeholder={field.placeholder} onChange={(event) => onChange({ ...entry, [field.key]: event.target.value })} className={cn(inputClass, 'h-auto py-2')} />
+                ? <AutoTextarea maxLength={field.max} value={text(entry[field.key])} placeholder={field.placeholder} onChange={(event) => onChange({ ...entry, [field.key]: event.target.value })} />
                 : <input maxLength={field.max} value={text(entry[field.key])} placeholder={field.placeholder} onChange={(event) => onChange({ ...entry, [field.key]: event.target.value })} className={inputClass} />}
             </Labeled>
           </div>
@@ -180,10 +193,10 @@ function EntryEditor({ def, entry, onChange, onRemove, index }: { def: SectionDe
                 setListText({ ...listText, [list.key]: event.target.value })
                 onChange({ ...entry, [list.key]: event.target.value.split(',').map((item) => item.trim()).filter(Boolean) })
               }} className={inputClass} />
-            : <textarea rows={Math.min(6, Math.max(3, (entry[list.key] as string[]).length + 1))} value={listText[list.key]} onChange={(event) => {
+            : <AutoTextarea value={listText[list.key]} onChange={(event) => {
                 setListText({ ...listText, [list.key]: event.target.value })
                 onChange({ ...entry, [list.key]: event.target.value.split('\n').map((item) => item.trim()).filter(Boolean) })
-              }} className={cn(inputClass, 'h-auto py-2 leading-relaxed')} />}
+              }} />}
         </Labeled>
       ))}
       <button type="button" onClick={onRemove} className="flex items-center gap-1.5 text-[13px] font-medium text-ink-muted hover:text-invalid">
@@ -197,17 +210,24 @@ function EntryEditor({ def, entry, onChange, onRemove, index }: { def: SectionDe
 
 function EditorDialog({ title, onClose, onSave, children, footer }: { title: string; onClose: () => void; onSave: () => void; children: ReactNode; footer?: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
+  // The page behind the panel must not scroll while it is open.
+  useEffect(() => {
+    const root = document.documentElement
+    const previous = root.style.overflow
+    root.style.overflow = 'hidden'
+    return () => { root.style.overflow = previous }
+  }, [])
   return (
     <dialog ref={(node) => { ref.current = node; if (node && !node.open) node.showModal() }} onCancel={(event) => { event.preventDefault(); onClose() }}
       aria-labelledby="resume-editor-title"
-      className="m-0 ml-auto h-dvh max-h-dvh w-full max-w-[600px] bg-canvas p-0 text-ink backdrop:bg-black/40 sm:rounded-l-3xl">
-      <div className="flex h-full flex-col">
-        <header className="flex items-center justify-between border-b border-line px-5 py-4">
+      className="fixed inset-y-0 left-auto right-0 m-0 h-dvh max-h-none w-full max-w-[600px] overflow-hidden border-0 bg-canvas p-0 text-ink shadow-float backdrop:bg-black/40 sm:rounded-l-3xl">
+      <div className="flex h-full min-h-0 flex-col">
+        <header className="flex shrink-0 items-center justify-between border-b border-line px-5 py-4">
           <h2 id="resume-editor-title" className="text-lg font-semibold">{title}</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="grid size-9 place-items-center rounded-lg hover:bg-surface"><X className="size-4" /></button>
         </header>
-        <div className="flex-1 space-y-4 overflow-y-auto px-5 py-5">{children}</div>
-        <footer className="flex items-center justify-between gap-2 border-t border-line px-5 py-3">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-5">{children}</div>
+        <footer className="flex shrink-0 items-center justify-between gap-2 border-t border-line bg-canvas px-5 py-3">
           <div>{footer}</div>
           <div className="flex gap-2">
             <Button variant="ghost" onClick={onClose}>Cancel</Button>
@@ -265,8 +285,8 @@ function BasicsDialog({ resume, onClose, onSave }: { resume: Resume; onClose: ()
         <Labeled label="Phone"><input type="tel" maxLength={40} value={value('phone')} onChange={set('phone')} className={inputClass} /></Labeled>
         <div className="sm:col-span-2"><Labeled label="Location"><input maxLength={160} value={value('location')} onChange={set('location')} className={inputClass} /></Labeled></div>
       </div>
-      <Labeled label="Summary"><textarea rows={4} maxLength={2000} value={value('summary')} onChange={set('summary')} className={cn(inputClass, 'h-auto py-2 leading-relaxed')} /></Labeled>
-      <Labeled label="Links" hint="One per line."><textarea rows={3} value={links} onChange={(event) => setLinks(event.target.value)} className={cn(inputClass, 'h-auto py-2')} placeholder="https://github.com/you" /></Labeled>
+      <Labeled label="Summary"><AutoTextarea maxLength={2000} value={value('summary')} onChange={set('summary')} /></Labeled>
+      <Labeled label="Links" hint="One per line."><AutoTextarea value={links} onChange={(event) => setLinks(event.target.value)} placeholder="https://github.com/you" /></Labeled>
       <Labeled label="Interests" hint="Separate with commas."><input value={interests} onChange={(event) => setInterests(event.target.value)} className={inputClass} /></Labeled>
     </EditorDialog>
   )

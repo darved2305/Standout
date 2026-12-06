@@ -104,6 +104,24 @@ test('a two-column PDF fills the profile, edits are saved, and onboarding comple
   const dialog = page.getByRole('dialog', { name: 'Experience' })
   await dialog.waitFor()
   assert.match(await dialog.getByLabel('Company or organisation').first().inputValue(), /Meesho/)
+  const longPoint = 'Ran usability sessions with first-time sellers in Tier 2 cities, mapped every drop-off in the catalog upload flow and rewrote the copy for each step. '.repeat(3)
+  await dialog.getByLabel('What you did').first().fill(`${longPoint}\n${longPoint}`)
+  const panel = await page.evaluate(() => {
+    const node = document.querySelector('dialog[open]')
+    const scroller = node.querySelector('.overflow-y-auto')
+    scroller.scrollTop = scroller.scrollHeight
+    const box = node.getBoundingClientRect()
+    const footer = node.querySelector('footer').getBoundingClientRect()
+    const clipped = [...node.querySelectorAll('textarea')].filter((area) => area.scrollHeight > area.clientHeight + 2).length
+    return { top: box.top, bottom: box.bottom, footerBottom: footer.bottom, height: innerHeight, pageScrolls: document.documentElement.style.overflow, clipped }
+  })
+  await page.mouse.wheel(0, 3000)
+  assert.equal(await page.evaluate(() => window.scrollY), 0, 'the page behind the editor does not scroll')
+  assert.deepEqual([Math.round(panel.top), Math.round(panel.bottom)], [0, panel.height], 'the editor fills the window exactly')
+  assert(Math.abs(panel.footerBottom - panel.height) < 1, 'the footer stays at the bottom after scrolling to the end')
+  assert.equal(panel.clipped, 0, 'no text box hides part of its text')
+  assert.equal(panel.pageScrolls, 'hidden')
+  await shot(page, '4b-editor-scrolled')
   await dialog.getByLabel('What you did').first().fill('Ran 14 usability sessions with first-time sellers.\nRedesigned the catalog upload flow.\nAdded a line in the editor.')
   await dialog.getByLabel('Start').first().fill('31 Feb 2025')
   await dialog.getByText('That day doesn’t exist in that month.').waitFor()
