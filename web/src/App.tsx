@@ -26,6 +26,8 @@ const Settings = lazy(() => import('@/pages/Settings'))
 const NotFound = lazy(() => import('@/pages/NotFound'))
 const Film = lazy(() => import('@/pages/Film'))
 const OptOut = lazy(() => import('@/pages/OptOut'))
+const PublicProfile = lazy(() => import('@/pages/PublicProfile'))
+const CallPrep = lazy(() => import('@/pages/CallPrep'))
 
 export default function App() {
   return (
@@ -53,6 +55,7 @@ export default function App() {
                     <Route index element={<Discover />} />
                     <Route path="startups/:slug" element={<StartupDetail />} />
                     <Route path="outreach/:id" element={<Composer />} />
+                    <Route path="outreach/:id/call" element={<CallPrep />} />
                     <Route path="people" element={<People />} />
                     <Route path="pipeline" element={<Pipeline />} />
                     <Route path="data" element={<DataMethod />} />
@@ -65,6 +68,7 @@ export default function App() {
             </Route>
             <Route path="/preview/app/:screen?" element={<AppPreview />} />
             <Route path="/film/:name" element={<Film />} />
+            <Route path="/p/:handle" element={<PublicProfile />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </Suspense>

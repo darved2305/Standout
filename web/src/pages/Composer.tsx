@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button'
 import { StatusBadge } from '@/components/ui/Pill'
 import { CompanyLogo } from '@/components/startups/CompanyLogo'
 import { ContactNotice } from '@/components/outreach/ContactNotice'
+import { AddProfileLink } from '@/components/profile/AddProfileLink'
 import { analyseReply, ApiError, deleteOutreach, draftEmail, sendTest, stages, statusCopy, updateOutreach, useOutreach, type Outreach, type Stage } from '@/lib/outreach/data'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { EmailCheck } from '@/components/outreach/EmailCheck'
@@ -142,6 +143,7 @@ function Editor({ row }: { row: Outreach }) {
                 <Button variant="secondary" size="lg" onClick={() => confirming === 'redo' ? void regenerate() : setConfirming('redo')} onBlur={() => setConfirming(null)} disabled={busy !== null}>
                   {busy === 'redo' ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <RefreshCw className="size-4" aria-hidden />} {confirming === 'redo' ? 'Replace my edits?' : 'Write it again'}
                 </Button>
+                <AddProfileLink body={body} onChange={setBody} />
               </>
             )}
             <Button variant="ghost" size="lg" onClick={() => confirming === 'delete' ? void remove() : setConfirming('delete')} onBlur={() => setConfirming(null)} disabled={busy !== null} className="ml-auto text-invalid"><Trash2 className="size-4" aria-hidden /> {confirming === 'delete' ? 'Delete for good?' : 'Delete'}</Button>

@@ -35,6 +35,10 @@ export default defineConfig(({ mode }) => {
         '@shared': fileURLToPath(new URL('../supabase/functions/_shared', import.meta.url)),
       },
     },
-    server: { fs: { allow: ['.', '../supabase/functions/_shared'] } },
+    server: {
+      fs: { allow: ['.', '../supabase/functions/_shared'] },
+      // /p/<handle>.json is a public profile as JSON. On Vercel a rewrite in vercel.json does the same.
+      proxy: env.VITE_SUPABASE_URL ? { '^/p/[a-z0-9-]+\\.json$': { target: env.VITE_SUPABASE_URL, changeOrigin: true, rewrite: (path) => `/functions/v1/public-profile?handle=${path.slice(3, -5)}` } } : undefined,
+    },
   }
 })

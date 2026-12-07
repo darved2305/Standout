@@ -131,4 +131,3 @@ export function templateDraft(ctx: Context, facts: Fact[]): Draft {
     body: `Hi ${first},\n\n${hook} ${who}\n\n${ask}\n\nIf this isn't a fit, no worries, I won't follow up more than once.\n\n${ctx.display_name}`,
   }
 }
-export { plain }

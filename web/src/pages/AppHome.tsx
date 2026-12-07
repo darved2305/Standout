@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { ArrowUpRight, FileText, LockKeyhole, Pencil } from 'lucide-react'
 import { ButtonLink } from '@/components/ui/Button'
+import { PublicProfilePanel } from '@/components/profile/PublicProfilePanel'
 import { ResumeView } from '@/components/profile/ResumeView'
 import { summarize } from '@/components/onboarding/ResumeStep'
 import { useCandidateProfile } from '@/lib/profile/context'
@@ -48,6 +49,8 @@ export default function AppHome({ profilePage = false }: { profilePage?: boolean
         <ButtonLink to="/app/profile/edit/goals" size="lg" variant="ghost">Change goals</ButtonLink>
         {!profilePage && <ButtonLink to="/app/profile" size="lg" variant="ghost">Open profile <ArrowUpRight className="size-4" aria-hidden /></ButtonLink>}
       </div>
+
+      {profilePage && <PublicProfilePanel />}
 
       {profilePage && (
         <div className="mt-10 rounded-3xl border border-line-strong bg-canvas p-6 sm:p-8">

@@ -187,6 +187,7 @@ async function setup(t, options = {}) {
     if (url.pathname === '/rest/v1/outreach' || url.pathname === '/rest/v1/founder_emails') return send([])
     if (url.pathname === '/rest/v1/rpc/contact_state') return send(payload.p_founder_ids.map((founder_id) => ({ founder_id, suppressed: false, students: 0, max_students: 3, window_days: 30, mine: false, opens_at: null, others: 0, ...state.contact[founder_id] })))
     if (url.pathname === '/rest/v1/rpc/contact_summary') return state.summaryFail ? fail('temporarily_unavailable', 500) : send({ emails: 4, domains: 1, founders_suppressed: 3, founders_at_limit: 2, founders_contacted: 5, max_students: 3, window_days: 30 })
+    if (url.pathname === '/rest/v1/public_profiles') return send([])
     if (url.pathname === '/rest/v1/contact_limits') return send({ max_students: 3, window_days: 30 })
     if (url.pathname === '/functions/v1/opt-out') {
       state.optOuts.push(payload)
