@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, ArrowUpRight, Check, Globe, Loader2, PenLine } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, Globe, Loader2, PenLine } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Button } from '@/components/ui/Button'
 import { Chip, StatusBadge } from '@/components/ui/Pill'
@@ -9,6 +9,8 @@ import { ContactNotice } from '@/components/outreach/ContactNotice'
 import { useCandidateProfile } from '@/lib/profile/context'
 import { ago, matchStartup, useStartups } from '@/lib/startups/data'
 import { contactBlocked, useContactStates } from '@/lib/outreach/contact'
+import { RankReasons } from '@/components/startups/RankReasons'
+import { indexFor } from '@/lib/startups/rarity'
 import { ApiError, draftEmail, loadFounderEmails, statusCopy, useOutreach } from '@/lib/outreach/data'
 import NotFound from '@/pages/NotFound'
 
@@ -46,7 +48,7 @@ export default function StartupDetail() {
   )
   if (!startup) return <NotFound />
 
-  const match = matchStartup(startup, profile)
+  const match = matchStartup(startup, profile, undefined, indexFor(state.startups, profile))
 
   async function write(founderId: string) {
     setWriting(founderId); setWriteError(null)
@@ -80,9 +82,7 @@ export default function StartupDetail() {
       {match.reasons.length > 0 && (
         <section className="mt-8 rounded-2xl border border-line-strong bg-canvas p-5" aria-labelledby="fit">
           <h2 id="fit" className="text-sm font-semibold">Why this could fit you</h2>
-          <ul className="mt-2 space-y-1.5 text-sm">
-            {match.reasons.map((reason) => <li key={reason} className="flex gap-2"><Check className="mt-0.5 size-4 shrink-0 text-verified" aria-hidden />{reason}</li>)}
-          </ul>
+          <RankReasons groups={match.groups} perGroup={4} className="mt-2 space-y-3 text-sm" />
         </section>
       )}
 

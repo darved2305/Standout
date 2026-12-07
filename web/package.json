@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "screenshots": "node scripts/screenshots.mjs",
     "films": "node scripts/record-films.mjs",
-    "test": "node --test tests/accounts.test.mjs tests/match.test.ts tests/people.test.ts '../supabase/functions/_shared/*/*.test.ts'",
+    "test": "node --test tests/accounts.test.mjs tests/match.test.ts tests/people.test.ts tests/rarity.test.ts tests/now.test.ts '../supabase/functions/_shared/*/*.test.ts'",
     "test:live": "node --test --test-concurrency=1 tests/*.live.test.mjs",
     "test:db": "bash ../supabase/tests/run-local.sh",
     "fixtures": "node scripts/make-resume-fixtures.mjs"

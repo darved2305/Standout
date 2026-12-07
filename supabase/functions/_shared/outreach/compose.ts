@@ -29,7 +29,7 @@ export function mentions(haystack: string, needle: string): boolean {
   return ` ${norm(haystack)} `.includes(` ${n} `)
 }
 
-const genericOrgs = new Set(['university', 'college', 'institute', 'school', 'company', 'startup', 'self employed', 'freelance', 'independent'])
+export const genericOrgs =new Set(['university', 'college', 'institute', 'school', 'company', 'startup', 'self employed', 'freelance', 'independent'])
 
 export function buildFacts(ctx: Context): Fact[] {
   const facts: Fact[] = []
