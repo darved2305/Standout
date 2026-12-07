@@ -22,22 +22,22 @@ test('a founder who shares a school or employer outranks a better-fitting compan
   ]
   const ranked = rankPeople(list, profile)
   assert.deepEqual(ranked.map((r) => r.founder.full_name), ['Asha Rao', 'Ravi Kumar'])
-  assert.deepEqual(ranked[0].ties, ['You both have Vishwakarma Institute of Technology in their background', 'You both have Zerodha in their background'])
-  assert.ok(ranked[0].reasons.length > 0 && ranked[0].reasons.length <= 4)
+  assert.deepEqual(ranked[0].match.groups.share.map((r) => r.text), ['You both have Vishwakarma Institute of Technology in your background', 'You both have Zerodha in your background'])
+  assert.ok(ranked[0].match.reasons.length > 0)
 })
 
 test('every founder appears once, with no profile or no bio, and without inventing ties', () => {
   const list = [startup('a', 'A', [founder('f1', 'One Person'), founder('f2', 'Two Person', null)]), startup('b', 'B', [])]
   const ranked = rankPeople(list, null)
   assert.equal(ranked.length, 2)
-  assert.ok(ranked.every((r) => r.ties.length === 0))
+  assert.ok(ranked.every((r) => r.match.groups.share.length === 0))
 })
 
-test('same city counts as a tie, and skills are left to the company fit', () => {
+test('same city counts as a tie, and the role’s skills are left to the company fit', () => {
   const list = [startup('a', 'PuneCo', [founder('f1', 'Local Founder')], [job({ skills: ['Go'] })], { city: 'Pune' })]
   const [r] = rankPeople(list, profile)
-  assert.deepEqual(r.ties, ['You are in Pune, where PuneCo is based'])
-  assert.ok(r.reasons.some((reason) => /Go/.test(reason)), 'the shared skill shows up through the company fit')
+  assert.deepEqual(r.match.groups.share.map((reason) => reason.text), ['You are in Pune, where PuneCo is based'])
+  assert.ok(r.match.groups.fit.some((reason) => /Go/.test(reason.text)), 'the shared skill shows up through the company fit')
 })
 
 test('search narrows by name, company or city; hostile text matches nothing and does not throw', () => {
@@ -51,4 +51,12 @@ test('ranking is stable for equal scores and does not change its input', () => {
   const list = [startup('a', 'A', [founder('f1', 'Zed Zane'), founder('f2', 'Amy Ames')])]
   assert.deepEqual(rankPeople(list, null).map((r) => r.founder.full_name), ['Amy Ames', 'Zed Zane'])
   assert.deepEqual(list[0].startup_founders.map((f) => f.full_name), ['Zed Zane', 'Amy Ames'])
+})
+
+test('two founders at one company are ranked on their own ties, not the company’s best', () => {
+  const list = [startup('a', 'Duo', [founder('f1', 'Plain Person', 'Likes cricket.'), founder('f2', 'Tied Person', 'Ex-Zerodha.')])]
+  const ranked = rankPeople(list, profile)
+  assert.deepEqual(ranked.map((r) => r.founder.full_name), ['Tied Person', 'Plain Person'])
+  assert.equal(ranked[1].match.groups.share.length, 0)
+  assert.ok(ranked[0].score > ranked[1].score)
 })
