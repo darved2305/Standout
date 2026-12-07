@@ -5,8 +5,10 @@ import { Button } from '@/components/ui/Button'
 import { Chip, StatusBadge } from '@/components/ui/Pill'
 import { UserAvatar } from '@/components/ui/UserAvatar'
 import { CompanyLogo } from '@/components/startups/CompanyLogo'
+import { ContactNotice } from '@/components/outreach/ContactNotice'
 import { useCandidateProfile } from '@/lib/profile/context'
 import { ago, matchStartup, useStartups } from '@/lib/startups/data'
+import { contactBlocked, useContactStates } from '@/lib/outreach/contact'
 import { ApiError, draftEmail, loadFounderEmails, statusCopy, useOutreach } from '@/lib/outreach/data'
 import NotFound from '@/pages/NotFound'
 
@@ -23,6 +25,7 @@ export default function StartupDetail() {
   const [writing, setWriting] = useState<string | null>(null)
   const [writeError, setWriteError] = useState<string | null>(null)
   const founderKey = startup?.startup_founders.map((f) => f.id).join(',') ?? ''
+  const contact = useContactStates(founderKey ? founderKey.split(',') : [])
   useEffect(() => {
     if (!founderKey) return
     let active = true
@@ -116,10 +119,12 @@ export default function StartupDetail() {
                   <div className="mt-3 flex flex-wrap items-center gap-3 text-xs font-medium">
                     {outreach?.find((o) => o.founder_id === founder.id)
                       ? <Link to={`/app/outreach/${outreach.find((o) => o.founder_id === founder.id)!.id}`} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line-strong px-3 text-[13px] hover:bg-surface"><PenLine className="size-3.5" aria-hidden /> Open your email</Link>
+                      : contactBlocked(contact[founder.id]) ? null
                       : <button type="button" onClick={() => void write(founder.id)} disabled={writing !== null || !profile} className="inline-flex h-8 items-center gap-1.5 rounded-md bg-ink px-3 text-[13px] text-white disabled:opacity-50">{writing === founder.id ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <PenLine className="size-3.5" aria-hidden />} Write email</button>}
                     {safeLink(founder.linkedin_url) && <a className="inline-flex items-center gap-1 hover:underline" href={safeLink(founder.linkedin_url)!} target="_blank" rel="noopener noreferrer">LinkedIn <ArrowUpRight className="size-3" aria-hidden /></a>}
                     {safeLink(founder.twitter_url) && <a className="inline-flex items-center gap-1 hover:underline" href={safeLink(founder.twitter_url)!} target="_blank" rel="noopener noreferrer">X <ArrowUpRight className="size-3" aria-hidden /></a>}
                   </div>
+                  <ContactNotice state={contact[founder.id]} company={startup.name} className="mt-3" />
                 </li>
               ))}
             </ul>

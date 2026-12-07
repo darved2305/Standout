@@ -25,6 +25,7 @@ const AppPreview = lazy(() => import('@/pages/AppPreview'))
 const Settings = lazy(() => import('@/pages/Settings'))
 const NotFound = lazy(() => import('@/pages/NotFound'))
 const Film = lazy(() => import('@/pages/Film'))
+const OptOut = lazy(() => import('@/pages/OptOut'))
 
 export default function App() {
   return (
@@ -35,6 +36,7 @@ export default function App() {
             <Route path="/" element={<Landing />} />
             <Route path="/login" element={<RedirectIfAuthed><Login /></RedirectIfAuthed>} />
             <Route path="/signup" element={<RedirectIfAuthed><Signup /></RedirectIfAuthed>} />
+            <Route path="/opt-out" element={<OptOut />} />
             <Route path="/forgot-password" element={<AuthEmailRequest key="reset-request" kind="recovery" />} />
             <Route path="/auth/resend" element={<AuthEmailRequest key="resend" kind="confirmation" />} />
             <Route path="/auth/confirm" element={<AuthEmailAction key="confirm" kind="confirmation" />} />

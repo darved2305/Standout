@@ -26,8 +26,8 @@ const columns: { title: string; items: { label: string; href: string }[] }[] = [
   {
     title: 'Founders',
     items: [
-      { label: 'Opt out', href: '/#founders' },
-      { label: 'Send limits', href: '/#founders' },
+      { label: 'Opt out', href: '/opt-out' },
+      { label: 'Send limits', href: '/opt-out#limits' },
     ],
   },
   {
@@ -93,7 +93,7 @@ export function Footer() {
           ))}
         </div>
         <div className="mt-16 flex flex-col justify-between gap-3 border-t border-white/10 pt-6 text-[12.5px] text-white/45 sm:flex-row">
-          <span>Every email needs your click. Founders can opt out at any time.</span>
+          <span>Every email needs your click. Founders can <Link to="/opt-out" className="underline underline-offset-2 hover:text-white">opt out</Link> at any time.</span>
           <span>© 2026 Standout</span>
         </div>
       </div>

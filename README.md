@@ -94,6 +94,9 @@ All data is public and read at a polite pace (`robots.txt` honoured, an identify
 | `founders-enrich` | Founders from a company's about and team pages, each with a quote that appears on the page |
 | `jobs-enrich` | Open roles from careers pages for companies with no job-board feed, each with a quote |
 | `draft-email`, `send-test`, `reply-assist` | Called by the signed-in student |
+| `opt-out` | Public. Puts an address, and optionally its company domain, on the list every draft and send is checked against |
+
+**Contact limits.** A founder can hear from at most 3 different students in any 30 days (one row in `contact_limits`; SQL and TypeScript both read it from there). `contact_state()` gives students only counts and a date. The rule is enforced in `draft-email`, `send-test` and by a trigger on `outreach`, so the browser can't skip it. Anyone can opt out at `/opt-out` without an account; opt-outs match founders by any address we hold and by domain.
 
 Founder email checking runs on a laptop, because cloud hosts block outbound port 25:
 

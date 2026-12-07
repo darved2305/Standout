@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/auth/client'
 import { brand, type EmailStatus } from '@/brand/colors'
+import { ContactStats } from '@/components/outreach/ContactStats'
 
 type Stats = {
   companies: number; hiring: number; roles: number; founders: number
@@ -79,6 +80,8 @@ export default function DataMethod() {
               </>
             )}
           </section>
+
+          <ContactStats />
 
           <section className="mt-8 grid gap-6 text-sm leading-relaxed sm:grid-cols-2" aria-label="Method">
             <div>
