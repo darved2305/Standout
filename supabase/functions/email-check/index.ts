@@ -16,7 +16,7 @@ import { READ_SYSTEM, readPrompt, readSchema, verifyRead, type ReadSource, type 
  */
 
 const Body = z.object({ outreach_id: z.uuid(), subject: z.string().max(200), body: z.string().max(4000) }).strict()
-const models: ModelSpec[] = [{ model: 'openai/gpt-oss-120b', reasoning: 'low' }, { model: 'qwen/qwen3.8-27b' }, { model: 'openai/gpt-oss-20b', reasoning: 'low' }]
+const models: ModelSpec[] = [{ model: 'openai/gpt-oss-120b', reasoning: 'low' }, { model: 'openai/gpt-oss-20b', reasoning: 'low' }, { model: 'qwen/qwen3.8-27b' }]
 const DEADLINE_MS = 45_000
 
 Deno.serve(respond(async (request, requestId) => {

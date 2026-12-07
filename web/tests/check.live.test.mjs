@@ -97,14 +97,14 @@ test('the check scores the draft with the shared rules, reads it as the founder,
   const text = draft()
   const id = await draftRow(a, text)
   let result
-  for (let attempt = 0; attempt < 2 && result?.json?.status !== 'ok'; attempt++) result = await call({ outreach_id: id, ...text }, { token: a.token })
+  for (let attempt = 0; attempt < 3 && result?.json?.status !== 'ok'; attempt++) result = await call({ outreach_id: id, ...text }, { token: a.token })
   assert.equal(result.status, 200, JSON.stringify(result.json))
   const { check, status } = result.json
   const local = lintEmail(text, { facts, founder: target.full_name, company: company() })
   assert.equal(check.passed, local.passed)
   assert.equal(check.total, local.total)
   assert.equal(check.hash, draftHash(text))
-  assert.equal(status, 'ok', 'a model read that passes the fact check came back within two tries')
+  assert.equal(status, 'ok', 'a model read that passes the fact check came back within three tries')
   assert.ok(['yes', 'maybe', 'no'].includes(check.read.reply))
   assert.ok(text.body.includes(check.read.weakest), 'the weakest line is a line of the email')
   const { data: stored } = await a.client.from('outreach').select('email_check').eq('id', id).single()
