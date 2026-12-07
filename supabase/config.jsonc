@@ -461,6 +461,7 @@
 
   // Functions verify the user's token in code (asymmetric signing keys are not covered by verify_jwt).
   "functions": {
+    "email-check": { "verify_jwt": false },
     "resume-parse": { "verify_jwt": false },
     "account-delete": { "verify_jwt": false },
     "startups-sync": { "verify_jwt": false },
