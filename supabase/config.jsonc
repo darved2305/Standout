@@ -469,7 +469,8 @@
     "send-test": { "verify_jwt": false },
     "founders-enrich": { "verify_jwt": false },
     "jobs-enrich": { "verify_jwt": false },
-    "reply-assist": { "verify_jwt": false }
+    "reply-assist": { "verify_jwt": false },
+    "opt-out": { "verify_jwt": false }
   },
 
   "edge_runtime": {

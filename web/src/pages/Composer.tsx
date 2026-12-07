@@ -4,10 +4,12 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { Button } from '@/components/ui/Button'
 import { StatusBadge } from '@/components/ui/Pill'
 import { CompanyLogo } from '@/components/startups/CompanyLogo'
+import { ContactNotice } from '@/components/outreach/ContactNotice'
 import { analyseReply, ApiError, deleteOutreach, draftEmail, sendTest, stages, statusCopy, updateOutreach, useOutreach, type Outreach, type Stage } from '@/lib/outreach/data'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { EmailCheck } from '@/components/outreach/EmailCheck'
 import { blockersOf } from '@shared/outreach/lint.ts'
+import { contactBlocked, useContactStates } from '@/lib/outreach/contact'
 import NotFound from '@/pages/NotFound'
 
 const words = (text: string) => (text.match(/[\p{L}\p{N}'’+#.-]+/gu) ?? []).length
@@ -60,6 +62,8 @@ function Editor({ row }: { row: Outreach }) {
   const tooLong = count > 140
   const status = row.to_status
   const blockers = blockersOf({ subject, body })
+  const gate = useContactStates([row.founder_id])[row.founder_id]
+  const blocked = contactBlocked(gate)
 
   async function regenerate() {
     setConfirming(null); setBusy('redo'); setNotice(null)
@@ -125,10 +129,12 @@ function Editor({ row }: { row: Outreach }) {
           )}
 
           <div className="mt-5 flex flex-wrap items-center gap-2">
-            <Button size="lg" onClick={() => void send(false)} disabled={busy !== null || blockers.length > 0} aria-describedby={blockers.length > 0 ? 'send-blocked' : undefined}>
-              {busy === 'send' ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Send className="size-4" aria-hidden />} {locked ? 'Send another test to me' : 'Send a test to me'}
-            </Button>
-            {!locked && (
+            {blocked ? <ContactNotice state={gate} company={row.startups?.name} className="max-w-md flex-1" /> : (
+              <Button size="lg" onClick={() => void send(false)} disabled={busy !== null || blockers.length > 0} aria-describedby={blockers.length > 0 ? 'send-blocked' : undefined}>
+                {busy === 'send' ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Send className="size-4" aria-hidden />} {locked ? 'Send another test to me' : 'Send a test to me'}
+              </Button>
+            )}
+            {!locked && !blocked && (
               <>
                 <select aria-label="Tone" value={tone} onChange={(event) => setTone(event.target.value as typeof tone)} className="h-11 rounded-lg border border-line-strong bg-canvas px-3 text-sm shadow-soft">
                   <option value="neutral">Neutral</option><option value="warm">Warm</option><option value="crisp">Crisp</option>
@@ -141,6 +147,7 @@ function Editor({ row }: { row: Outreach }) {
             <Button variant="ghost" size="lg" onClick={() => confirming === 'delete' ? void remove() : setConfirming('delete')} onBlur={() => setConfirming(null)} disabled={busy !== null} className="ml-auto text-invalid"><Trash2 className="size-4" aria-hidden /> {confirming === 'delete' ? 'Delete for good?' : 'Delete'}</Button>
           </div>
           {blockers.length > 0 && <p id="send-blocked" className="mt-3 text-xs text-invalid">Can’t send yet. {blockers.join(' ')}</p>}
+          {!blocked && <ContactNotice state={gate} className="mt-3" />}
           {status && status !== 'verified' && status !== 'likely' && <p className="mt-3 text-xs text-ink-muted">{statusCopy[status].note}</p>}
         </section>
 

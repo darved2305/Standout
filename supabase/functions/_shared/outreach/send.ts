@@ -10,7 +10,7 @@ export type TestMessage = { to: string[]; subject: string; text: string }
 
 const clean = (value: string) => value.replace(/[\r\n]+/g, ' ').trim()
 
-export function buildTestMessage(input: { userEmail: string; founderName: string; founderEmail: string; status: EmailStatus; subject: string; body: string }): TestMessage {
+export function buildTestMessage(input: { userEmail: string; founderName: string; founderEmail: string; status: EmailStatus; subject: string; body: string; optOutUrl?: string }): TestMessage {
   const subject = `[TEST → ${clean(input.founderName)}] ${clean(input.subject)}`.slice(0, 200)
   const text = [
     `TEST SEND. This message went only to you.`,
@@ -19,6 +19,7 @@ export function buildTestMessage(input: { userEmail: string; founderName: string
     '------------------------------------------------------------',
     '',
     input.body.replace(/\r\n/g, '\n'),
+    ...(input.optOutUrl ? ['', '--', `Don’t want emails like this? Opt out: ${input.optOutUrl}`] : []),
   ].join('\n')
   return { to: [input.userEmail], subject, text }
 }

@@ -5,8 +5,10 @@ import { Button } from '@/components/ui/Button'
 import { Chip, StatusBadge } from '@/components/ui/Pill'
 import { UserAvatar } from '@/components/ui/UserAvatar'
 import { CompanyLogo } from '@/components/startups/CompanyLogo'
+import { ContactNotice } from '@/components/outreach/ContactNotice'
 import { useCandidateProfile } from '@/lib/profile/context'
 import { ApiError, draftEmail, loadFounderEmails, useOutreach } from '@/lib/outreach/data'
+import { contactBlocked, useContactStates } from '@/lib/outreach/contact'
 import { useStartups } from '@/lib/startups/data'
 import { rankPeople } from '@/lib/startups/people'
 
@@ -29,6 +31,7 @@ export default function People() {
   const ranked = useMemo(() => state.kind === 'ready' ? rankPeople(state.startups, profile, deferred) : [], [state, profile, deferred])
   const visible = ranked.slice(0, shown)
   const key = visible.map((person) => person.founder.id).join(',')
+  const contact = useContactStates(visible.map((person) => person.founder.id))
   useEffect(() => {
     if (!key) return
     let active = true
@@ -60,6 +63,7 @@ export default function People() {
         {visible.map(({ founder, startup, match, reasons }) => {
           const email = emails[founder.id]
           const existing = outreach?.find((o) => o.founder_id === founder.id)
+          const gate = contact[founder.id]
           return (
             <article key={founder.id} className="rounded-2xl border border-line-strong bg-canvas p-4 shadow-soft sm:p-5">
               <div className="flex items-start gap-4">
@@ -84,10 +88,12 @@ export default function People() {
                   <div className="mt-3 flex flex-wrap gap-2">
                     {existing
                       ? <Link to={`/app/outreach/${existing.id}`} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line-strong px-3 text-[13px] font-medium hover:bg-surface"><PenLine className="size-3.5" aria-hidden /> Open your email</Link>
+                      : contactBlocked(gate) ? null
                       : <button type="button" disabled={writing !== null || !profile} onClick={() => void write(founder.id, match.jobs[0]?.id ?? null)} className="inline-flex h-8 items-center gap-1.5 rounded-md bg-ink px-3 text-[13px] font-medium text-white disabled:opacity-50">{writing === founder.id ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <PenLine className="size-3.5" aria-hidden />} Write email</button>}
                     <Link to={`/app/startups/${startup.slug}#f-${founder.id}`} className="inline-flex h-8 items-center rounded-md px-3 text-[13px] font-medium text-ink-muted hover:bg-surface hover:text-ink">View profile</Link>
                     {httpsOnly(founder.linkedin_url) && <a href={httpsOnly(founder.linkedin_url)} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center gap-1 rounded-md px-3 text-[13px] font-medium text-ink-muted hover:bg-surface hover:text-ink">LinkedIn <ArrowUpRight className="size-3" aria-hidden /></a>}
                   </div>
+                  <ContactNotice state={gate} company={startup.name} className="mt-3" />
                 </div>
               </div>
             </article>

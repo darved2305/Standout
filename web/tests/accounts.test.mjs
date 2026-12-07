@@ -107,6 +107,8 @@ async function setup(t, options = {}) {
     failSave: false,
     conflict: false,
     recoveryUsed: false,
+    contact: {},
+    optOuts: [],
   }
   await context.route('https://challenges.cloudflare.com/turnstile/**', (route) => route.fulfill({
     contentType: 'application/javascript', body: `window.turnstile = { render(_el, options) {
@@ -182,6 +184,13 @@ async function setup(t, options = {}) {
     if (url.pathname === '/rest/v1/startups') return send(state.startupsFail ? null : fixtureStartups)
     if (url.pathname === '/rest/v1/startup_founders') return send([{ source: 'yc' }, { source: 'peakxv' }])
     if (url.pathname === '/rest/v1/outreach' || url.pathname === '/rest/v1/founder_emails') return send([])
+    if (url.pathname === '/rest/v1/rpc/contact_state') return send(payload.p_founder_ids.map((founder_id) => ({ founder_id, suppressed: false, students: 0, max_students: 3, window_days: 30, mine: false, opens_at: null, others: 0, ...state.contact[founder_id] })))
+    if (url.pathname === '/rest/v1/rpc/contact_summary') return state.summaryFail ? fail('temporarily_unavailable', 500) : send({ emails: 4, domains: 1, founders_suppressed: 3, founders_at_limit: 2, founders_contacted: 5, max_students: 3, window_days: 30 })
+    if (url.pathname === '/rest/v1/contact_limits') return send({ max_students: 3, window_days: 30 })
+    if (url.pathname === '/functions/v1/opt-out') {
+      state.optOuts.push(payload)
+      return state.optOutFail ? send({ error: { code: 'rate_limited', message: 'Too many requests from this connection. Try again in a few minutes.' } }, 429) : send({ ok: true, whole_domain: payload.whole_domain, shared_domain: false })
+    }
     assert.fail(`Unhandled browser fixture request: ${method} ${url.pathname}`)
   })
   const page = await context.newPage()
@@ -563,4 +572,84 @@ test('Discover shows a retry when the list can’t load', async (t) => {
   state.startupsFail = false
   await page.getByRole('button', { name: 'Try again' }).click()
   await page.getByRole('heading', { name: 'GreenLoop' }).waitFor()
+})
+
+test('a founder who opted out, or who has heard from three students, shows the reason instead of the write button', async (t) => {
+  const { page, state } = await setup(t, { profile: completedProfile() })
+  state.contact.f1 = { students: 2 }
+  await page.goto(app + '/login')
+  await login(page)
+  await page.waitForURL('**/app')
+  await page.goto(app + '/app/startups/greenloop')
+  await page.getByText('2 of 3 spots used in the last 30 days').waitFor()
+  await page.getByRole('button', { name: 'Write email' }).waitFor()
+
+  state.contact.f1 = { students: 3, others: 1, opens_at: '2027-01-03T10:00:00Z' }
+  await page.goto(app + '/app/startups/greenloop')
+  await page.getByText('Three students have already written to this founder in the last 30 days. Try again after 3 Jan 2027, or write to another founder at GreenLoop.').waitFor()
+  assert.equal(await page.getByRole('button', { name: 'Write email' }).count(), 0)
+
+  state.contact.f1 = { suppressed: true }
+  await page.goto(app + '/app/people')
+  await page.getByText('This founder asked not to be contacted.').waitFor()
+  assert.equal(await page.getByRole('button', { name: 'Write email' }).count(), 0)
+  await capture(page, 'people-opted-out')
+})
+
+test('anyone can opt out from a public page, with the company domain as an option', async (t) => {
+  const { page, state } = await setup(t)
+  await page.goto(app + '/opt-out')
+  await page.getByRole('heading', { name: /Opt out of emails/ }).waitFor()
+  await page.getByText(/No more than 3 different students can write to the same founder in any 30 days/).waitFor()
+  await page.getByRole('button', { name: 'Opt out' }).click()
+  await page.getByRole('alert').getByText('Enter one email address, like name@company.com.').waitFor()
+  assert.deepEqual(state.optOuts, [])
+
+  await page.getByLabel('Your email address').fill('Maya.Rao+hello@GreenLoop.example')
+  await page.getByText('greenloop.example').first().waitFor()
+  await page.getByRole('checkbox').check()
+  await page.getByRole('button', { name: 'Opt out' }).click()
+  await page.getByText('You’re opted out.').waitFor()
+  await page.getByText('anyone at').waitFor()
+  assert.deepEqual(state.optOuts, [{ email: 'maya.rao@greenloop.example', whole_domain: true }])
+  await capture(page, 'opt-out-done')
+
+  await page.getByRole('button', { name: 'Opt out another address' }).click()
+  await page.getByLabel('Your email address').fill('someone@gmail.com')
+  await page.getByText('gmail.com is a shared email provider, so only your address is blocked.').waitFor()
+  assert.equal(await page.getByRole('checkbox').isDisabled(), true)
+  await page.getByRole('button', { name: 'Opt out' }).click()
+  await page.getByText('You’re opted out.').waitFor()
+  assert.deepEqual(state.optOuts.at(-1), { email: 'someone@gmail.com', whole_domain: false })
+})
+
+test('the opt-out page shows the server’s answer when the caller is limited', async (t) => {
+  const { page, state } = await setup(t)
+  state.optOutFail = true
+  await page.goto(app + '/opt-out')
+  await page.getByLabel('Your email address').fill('a@b.co')
+  await page.getByRole('button', { name: 'Opt out' }).click()
+  await page.getByRole('alert').getByText('Too many requests from this connection. Try again in a few minutes.').waitFor()
+  assert.equal(await page.getByText('You’re opted out.').count(), 0)
+})
+
+test('the footer on the landing page links to the opt-out page', async (t) => {
+  const { page } = await setup(t)
+  await page.goto(app + '/')
+  await page.getByRole('contentinfo').getByRole('link', { name: 'Opt out', exact: true }).first().click()
+  await page.waitForURL('**/opt-out')
+})
+
+test('the Data page shows the opt-out and limit counts, or a plain error', async (t) => {
+  const { page, state } = await setup(t, { profile: completedProfile() })
+  await page.goto(app + '/login')
+  await login(page)
+  await page.waitForURL('**/app')
+  await page.goto(app + '/app/data')
+  const section = page.getByRole('region', { name: 'Protecting founders' })
+  await section.getByText('No founder hears from more than 3 different students in 30 days').waitFor()
+  assert.deepEqual(await section.locator('dd').allTextContents(), ['4', '1', '3', '2'])
+  state.summaryFail = true
+  await page.goto(app + '/app/data')
+  await page.getByRole('alert').getByText('We couldn’t load these numbers. Reload to try again.').waitFor()
 })

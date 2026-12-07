@@ -155,7 +155,7 @@ const featureTabs = [
 const more = [
   { title: 'Tailored CV', body: 'A one-page CV for each startup, reordered for them. Nothing is added that is not on your CV.' },
   { title: 'Email check', body: 'Every founder address shows how it was found and checked. Unknown addresses are blocked.' },
-  { title: 'Send limits', body: 'No founder gets more than five first emails a month from all users combined.' },
+  { title: 'Send limits', body: 'A founder only hears from a few students a month. Past that, the write button turns off for everyone else.' },
   { title: 'Call prep', body: 'A one-page brief before the call, and a practice run with likely questions.' },
   { title: 'Follow-ups', body: 'One follow-up, only if it adds something new. It stops the moment they reply.' },
   { title: 'Your data', body: 'Export or delete everything from Settings, any time. Gmail access is send-only.' },
@@ -398,10 +398,10 @@ export function Founders() {
     <Container id="founders" className="pt-32 sm:pt-44">
       <Heading eyebrow="For founders" title={<>Founders get a say too.</>} lead="Tell us what you want to hear about, set a limit, or opt out in one step. No account needed." />
       <div className="mt-6 flex gap-2">
-        <ChevronLink to="/#founders" dark>
+        <ChevronLink to="/opt-out" dark>
           Opt out as a founder
         </ChevronLink>
-        <ChevronLink to="/#faq">How limits work</ChevronLink>
+        <ChevronLink to="/opt-out#limits">How limits work</ChevronLink>
       </div>
       <Reveal className="mt-10 grid overflow-hidden rounded-[24px] ring-1 ring-line-strong lg:grid-cols-2">
         <div className="bg-canvas p-8 sm:p-12">
@@ -478,7 +478,7 @@ const faqs = [
   ['How do you keep emails true?', 'The AI only writes from facts you confirmed and facts we found about the founder. Any name, number or claim we cannot trace to a source gets flagged before you can send.'],
   ['Where does the founder data come from?', 'Public sources that allow it: the YC directory, Wikidata, company websites, public job boards and government company records. No LinkedIn and no Crunchbase.'],
   ['How much does it cost?', 'Free for students. It runs on open models.'],
-  ['I am a founder. How do I stop emails?', 'Use the founder opt-out. Your address goes on a list every user is checked against, for good.'],
+  ['I am a founder. How do I stop emails?', 'Use the founder opt-out page. Your address goes on a list every write and send is checked against, right away.'],
 ]
 
 export function Faq() {
