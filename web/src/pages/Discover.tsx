@@ -1,9 +1,10 @@
 import { useDeferredValue, useEffect, useMemo, useState } from 'react'
-import { ArrowUpRight, Check, Search } from 'lucide-react'
+import { ArrowUpRight, Search } from 'lucide-react'
 import { Link } from 'react-router'
 import { Button } from '@/components/ui/Button'
 import { Chip } from '@/components/ui/Pill'
 import { CompanyLogo } from '@/components/startups/CompanyLogo'
+import { HowRanked, RankReasons } from '@/components/startups/RankReasons'
 import { useCandidateProfile } from '@/lib/profile/context'
 import { interests } from '@/lib/profile/model'
 import { ago, rankStartups, useStartups } from '@/lib/startups/data'
@@ -47,6 +48,7 @@ export default function Discover() {
       <p className="mt-3 max-w-2xl text-[15px] leading-relaxed text-ink-muted">
         Startups hiring in India right now, ranked by how well their open roles fit your resume and goals. Every reason comes from something they posted.
       </p>
+      <HowRanked />
 
       <div className="mt-8 flex flex-wrap items-center gap-2">
         <label className="relative min-w-60 flex-1">
@@ -101,13 +103,7 @@ export default function Discover() {
                   {startup.team_size ? <Chip>{startup.team_size} people</Chip> : null}
                 </div>
                 {startup.startup_founders.length > 0 && <p className="mt-2 truncate text-xs text-ink-muted">Founders: {startup.startup_founders.map((founder) => founder.full_name).join(', ')}</p>}
-                {match.reasons.length > 0 && (
-                  <ul className="mt-3 space-y-1 text-[13px]">
-                    {match.reasons.slice(0, 3).map((reason) => (
-                      <li key={reason} className="flex gap-1.5"><Check className="mt-0.5 size-3.5 shrink-0 text-verified" aria-hidden /><span>{reason}</span></li>
-                    ))}
-                  </ul>
-                )}
+                <RankReasons groups={match.groups} />
               </div>
               <ArrowUpRight className="hidden size-4 shrink-0 text-ink-subtle transition-colors group-hover:text-ink sm:block" aria-hidden />
             </div>

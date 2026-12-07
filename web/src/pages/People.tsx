@@ -1,10 +1,11 @@
 import { useDeferredValue, useEffect, useMemo, useState } from 'react'
-import { ArrowUpRight, Check, Loader2, PenLine } from 'lucide-react'
+import { ArrowUpRight, Loader2, PenLine } from 'lucide-react'
 import { Link, useNavigate } from 'react-router'
 import { Button } from '@/components/ui/Button'
 import { Chip, StatusBadge } from '@/components/ui/Pill'
 import { UserAvatar } from '@/components/ui/UserAvatar'
 import { CompanyLogo } from '@/components/startups/CompanyLogo'
+import { HowRanked, RankReasons } from '@/components/startups/RankReasons'
 import { useCandidateProfile } from '@/lib/profile/context'
 import { ApiError, draftEmail, loadFounderEmails, useOutreach } from '@/lib/outreach/data'
 import { useStartups } from '@/lib/startups/data'
@@ -46,6 +47,7 @@ export default function People() {
     <main className="mx-auto max-w-4xl px-5 pb-20 pt-10 sm:px-8 sm:pt-14">
       <h1 className="display text-4xl leading-[1.08] sm:text-5xl">People to write to</h1>
       <p className="mt-3 max-w-2xl text-[15px] leading-relaxed text-ink-muted">Founders ranked by what you share: a school, an employer, a city, and whether their company is hiring for what you do. Each reason comes from your resume and their own public page.</p>
+      <HowRanked />
       <label className="mt-8 block">
         <span className="sr-only">Search people</span>
         <input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setShown(PAGE) }} maxLength={80} placeholder="Search by name, company, city or industry"
@@ -57,7 +59,7 @@ export default function People() {
         {state.kind === 'loading' && [0, 1, 2, 3].map((i) => <div key={i} className="h-28 animate-pulse rounded-2xl border border-line-strong bg-canvas" />)}
         {state.kind === 'error' && <div role="alert" className="rounded-2xl border border-line-strong bg-canvas p-6 text-sm"><p className="font-medium">We couldn’t load people.</p><Button className="mt-4" size="sm" onClick={reload}>Try again</Button></div>}
         {state.kind === 'ready' && ranked.length === 0 && <div className="rounded-2xl border border-dashed border-line-strong bg-canvas p-8 text-center text-sm text-ink-muted">No one matches that search.</div>}
-        {visible.map(({ founder, startup, match, reasons }) => {
+        {visible.map(({ founder, startup, match }) => {
           const email = emails[founder.id]
           const existing = outreach?.find((o) => o.founder_id === founder.id)
           return (
@@ -80,7 +82,7 @@ export default function People() {
                     {startup.startup_jobs.length > 0 && <Chip className="bg-verified-soft text-verified">{startup.startup_jobs.length} open {startup.startup_jobs.length === 1 ? 'role' : 'roles'}</Chip>}
                   </div>
                   {founder.bio && <p className="mt-2 line-clamp-2 text-[13px] text-ink-muted">{founder.bio}</p>}
-                  {reasons.length > 0 && <ul className="mt-3 space-y-1 text-[13px]">{reasons.map((reason) => <li key={reason} className="flex gap-1.5"><Check className="mt-0.5 size-3.5 shrink-0 text-verified" aria-hidden /><span>{reason}</span></li>)}</ul>}
+                  <RankReasons groups={match.groups} />
                   <div className="mt-3 flex flex-wrap gap-2">
                     {existing
                       ? <Link to={`/app/outreach/${existing.id}`} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line-strong px-3 text-[13px] font-medium hover:bg-surface"><PenLine className="size-3.5" aria-hidden /> Open your email</Link>

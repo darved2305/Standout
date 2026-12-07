@@ -5,6 +5,7 @@ import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { chromium } from 'playwright-core'
+import { emptyResume } from '../../supabase/functions/_shared/resume/schema.ts'
 
 const api = 'https://standout-browser-test.supabase.co'
 const id = '10000000-0000-4000-8000-000000000001'
@@ -179,7 +180,7 @@ async function setup(t, options = {}) {
       }
       return send(state.profile)
     }
-    if (url.pathname === '/rest/v1/startups') return send(state.startupsFail ? null : fixtureStartups)
+    if (url.pathname === '/rest/v1/startups') return send(state.startupsFail ? null : state.startups ?? fixtureStartups)
     if (url.pathname === '/rest/v1/startup_founders') return send([{ source: 'yc' }, { source: 'peakxv' }])
     if (url.pathname === '/rest/v1/outreach' || url.pathname === '/rest/v1/founder_emails') return send([])
     assert.fail(`Unhandled browser fixture request: ${method} ${url.pathname}`)
@@ -535,7 +536,11 @@ test('Discover ranks startups from the database, filters them, and opens a compa
   const cards = page.locator('main a[href^="/app/startups/"]')
   await cards.first().waitFor()
   assert.deepEqual(await cards.locator('h2').allTextContents(), ['GreenLoop', 'QuietCo'], 'the company hiring in the student’s area comes first')
-  await page.getByText('Hiring Product Designer').waitFor()
+  await page.getByText('They are hiring for', { exact: true }).first().waitFor()
+  await page.getByText('Product Designer', { exact: true }).first().waitFor()
+  await page.getByText('Why now', { exact: true }).first().waitFor()
+  await page.getByText('How this is ranked').click()
+  await page.getByText('What you share, 50%.').waitFor()
   await page.getByText('Has an internship open').waitFor()
   await page.getByRole('searchbox', { name: 'Search startups' }).fill('(.*[')
   await page.getByText('No startups match.').waitFor()
@@ -552,6 +557,29 @@ test('Discover ranks startups from the database, filters them, and opens a compa
   await page.getByRole('button', { name: 'Write email' }).waitFor()
   await page.goto(app + '/app/startups/not-a-company')
   await page.getByRole('heading', { name: /This page doesn.t exist/ }).waitFor()
+})
+
+test('People groups the reasons and marks a tie few founders share', async (t) => {
+  const resume = { ...emptyResume(), experience: [{ id: 'e1', organization: 'Zerodha', title: 'Intern', location: null, start: null, end: null, current: false, highlights: [] }] }
+  const { page, state } = await setup(t, { profile: { ...completedProfile(), resume } })
+  const [greenloop] = fixtureStartups
+  state.startups = [
+    { ...greenloop, startup_founders: [{ ...greenloop.startup_founders[0], bio: 'Spent three years at Zerodha before starting GreenLoop.' }] },
+    ...Array.from({ length: 40 }, (_, i) => ({ ...greenloop, id: `x${i}`, slug: `x${i}`, name: `Filler ${i}`, startup_jobs: [], startup_founders: [{ ...greenloop.startup_founders[0], id: `xf${i}`, full_name: `Person ${i}`, bio: `Worked on thing ${i}.` }] })),
+  ]
+  await page.goto(app + '/login')
+  await login(page)
+  await page.waitForURL('**/app')
+  await page.goto(app + '/app/people')
+  const card = page.locator('article').first()
+  await card.getByRole('heading', { name: 'Maya Rao' }).waitFor()
+  await card.getByText('You share', { exact: true }).waitFor()
+  await card.getByText('You both have Zerodha in your background').waitFor()
+  await card.getByText('Only 1 founder here shares this').waitFor()
+  await card.getByText('They are hiring for', { exact: true }).waitFor()
+  await card.getByText('Why now', { exact: true }).waitFor()
+  await page.getByText('How this is ranked').click()
+  await page.getByText('Why now, 20%.').waitFor()
 })
 
 test('Discover shows a retry when the list can’t load', async (t) => {
