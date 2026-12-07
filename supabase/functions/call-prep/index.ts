@@ -86,5 +86,5 @@ Deno.serve(respond(async (request, requestId) => {
   const { data: saved, error } = await admin.from('call_briefs').upsert({ outreach_id, user_id: user.id, brief, reply_text: row.reply_text ?? null }, { onConflict: 'outreach_id' }).select('updated_at').single()
   if (error) { await refund(); throw new Error(`saving the brief failed: ${error.message}`) }
   log('info', 'call_prep_built', { request_id: requestId, user_id: user.id, complete: isComplete(brief), items: total, dropped: problems.length, ms: Date.now() - started })
-  return Response.json({ brief, complete: isComplete(brief), generated_at: saved.updated_at, reused: false })
+  return Response.json({ brief, complete: isComplete(brief), generated_at: saved.updated_at, reused: false, dropped: problems })
 }, 'call_prep', log))
