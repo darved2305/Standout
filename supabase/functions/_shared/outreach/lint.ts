@@ -135,7 +135,7 @@ export function applyFix(body: string, fix: Fix): string | null {
     if (!next.includes(edit.find)) return null
     next = next.replace(edit.find, () => edit.with)
   }
-  return next.replace(/[ \t]+\n/g, '\n').replace(/ {2,}/g, ' ').replace(/\n{3,}/g, '\n\n').replace(/^\n+/, '')
+  return next.replace(/[ \t]+\n/g, '\n').replace(/^[ \t]+/gm, '').replace(/ {2,}/g, ' ').replace(/\n{3,}/g, '\n\n').replace(/^\n+/, '')
 }
 
 /** A short fingerprint of a draft, so a saved result can tell whether the text has changed since. */

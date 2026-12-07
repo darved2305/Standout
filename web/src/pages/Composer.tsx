@@ -6,6 +6,8 @@ import { StatusBadge } from '@/components/ui/Pill'
 import { CompanyLogo } from '@/components/startups/CompanyLogo'
 import { analyseReply, ApiError, deleteOutreach, draftEmail, sendTest, stages, statusCopy, updateOutreach, useOutreach, type Outreach, type Stage } from '@/lib/outreach/data'
 import { useAuth } from '@/lib/auth/AuthProvider'
+import { EmailCheck } from '@/components/outreach/EmailCheck'
+import { blockersOf } from '@shared/outreach/lint.ts'
 import NotFound from '@/pages/NotFound'
 
 const words = (text: string) => (text.match(/[\p{L}\p{N}'’+#.-]+/gu) ?? []).length
@@ -57,6 +59,7 @@ function Editor({ row }: { row: Outreach }) {
   const founder = row.startup_founders?.full_name ?? 'the founder'
   const tooLong = count > 140
   const status = row.to_status
+  const blockers = blockersOf({ subject, body })
 
   async function regenerate() {
     setConfirming(null); setBusy('redo'); setNotice(null)
@@ -122,7 +125,7 @@ function Editor({ row }: { row: Outreach }) {
           )}
 
           <div className="mt-5 flex flex-wrap items-center gap-2">
-            <Button size="lg" onClick={() => void send(false)} disabled={busy !== null || subject.trim().length === 0 || body.trim().length < 20}>
+            <Button size="lg" onClick={() => void send(false)} disabled={busy !== null || blockers.length > 0} aria-describedby={blockers.length > 0 ? 'send-blocked' : undefined}>
               {busy === 'send' ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Send className="size-4" aria-hidden />} {locked ? 'Send another test to me' : 'Send a test to me'}
             </Button>
             {!locked && (
@@ -137,10 +140,12 @@ function Editor({ row }: { row: Outreach }) {
             )}
             <Button variant="ghost" size="lg" onClick={() => confirming === 'delete' ? void remove() : setConfirming('delete')} onBlur={() => setConfirming(null)} disabled={busy !== null} className="ml-auto text-invalid"><Trash2 className="size-4" aria-hidden /> {confirming === 'delete' ? 'Delete for good?' : 'Delete'}</Button>
           </div>
+          {blockers.length > 0 && <p id="send-blocked" className="mt-3 text-xs text-invalid">Can’t send yet. {blockers.join(' ')}</p>}
           {status && status !== 'verified' && status !== 'likely' && <p className="mt-3 text-xs text-ink-muted">{statusCopy[status].note}</p>}
         </section>
 
         <aside className="space-y-4" aria-label="Details">
+          <EmailCheck row={row} subject={subject} body={body} locked={locked} onBody={setBody} />
           <div className="rounded-2xl border border-line-strong bg-canvas p-4">
             <h2 className="text-sm font-semibold">What this email rests on</h2>
             <p className="mt-1 text-xs text-ink-muted">{row.drafted_by === 'model' ? 'Written from these facts only.' : 'Built from these facts without a model.'}</p>

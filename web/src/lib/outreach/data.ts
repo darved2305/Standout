@@ -3,6 +3,7 @@ import { supabase } from '@/lib/auth/client'
 
 export type Stage = 'draft' | 'sent' | 'replied' | 'call' | 'won' | 'closed'
 import type { EmailStatus } from '@/brand/colors'
+import type { SavedCheck } from '@shared/outreach/read.ts'
 export type { EmailStatus }
 
 export type Outreach = {
@@ -10,6 +11,7 @@ export type Outreach = {
   facts: { id: string; side: string; text: string; source: string }[]; drafted_by: 'model' | 'template' | null
   to_email: string | null; to_status: EmailStatus | null; test_sent_at: string | null; test_send_count: number
   reply_text: string | null; reply_intent: string | null; reply_suggestion: string | null; next_action: string | null; next_action_due: string | null; created_at: string; updated_at: string
+  email_check: SavedCheck | null
   startups: { slug: string; name: string; logo_url: string | null } | null
   startup_founders: { full_name: string; title: string | null } | null
 }
@@ -54,7 +56,7 @@ export class ApiError extends Error {
   constructor(code: string, message: string) { super(message); this.code = code }
 }
 
-async function callFunction<T>(name: string, body: Record<string, unknown>): Promise<T> {
+export async function callFunction<T>(name: string, body: Record<string, unknown>): Promise<T> {
   if (!supabase) throw new ApiError('offline', 'The app isn’t connected.')
   const { data: session } = await supabase.auth.getSession()
   const base = import.meta.env.VITE_SUPABASE_URL as string

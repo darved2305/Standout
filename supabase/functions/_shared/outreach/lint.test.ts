@@ -70,6 +70,8 @@ test('a stock opening line is caught and removed in one click', () => {
   const opening = get(run(draft).checks, 'opening')
   assert.equal(opening.ok, false)
   assert.equal(applyFix(draft.body, opening.fix!), 'Hi Neerav, I saw Cityfurnish is hiring a Backend Engineer. Would you be open to a 15-minute chat?\n\nRiya')
+  const split = 'Hi Neerav,\n\nI hope this finds you well. I saw Cityfurnish is hiring a Backend Engineer.\n\nRiya'
+  assert.equal(applyFix(split, get(run({ ...good, body: split }).checks, 'opening').fix!), 'Hi Neerav,\n\nI saw Cityfurnish is hiring a Backend Engineer.\n\nRiya')
   for (const line of ['My name is Riya and I am a student.', 'I am a third-year student at VIT.', 'I came across your company online.']) {
     assert.equal(get(run({ ...good, body: `Hi Neerav,\n\n${line} Would you be open to a chat about Cityfurnish?\n\nRiya` }).checks, 'opening').ok, false, line)
   }
