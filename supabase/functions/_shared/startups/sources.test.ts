@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { boardJobs, httpsUrl, boardMatches, boardSlugs, fromYcOss, postedAt, ycCompanyDetails, ycJobs, ycPageProps } from './sources.ts'
+import { boardJobs, httpsUrl, imageUrl, boardMatches, boardSlugs, fromYcOss, postedAt, ycCompanyDetails, ycJobs, ycPageProps } from './sources.ts'
 
 const now = Date.parse('2026-12-06T12:00:00Z')
 
@@ -52,6 +52,13 @@ test('company job boards must be Indian to be attached', () => {
   assert.deepEqual(boardJobs('ashby', { jobs: [{ id: 'z', title: 'Hidden', jobUrl: 'https://jobs.ashbyhq.com/x/z', isListed: false }] }), [])
   assert.deepEqual(boardJobs('greenhouse', 'garbage'), [])
   assert.deepEqual(boardSlugs('cashfree-payments', 'cashfree.com'), ['cashfree-payments', 'cashfreepayments', 'cashfree'])
+})
+
+test('image URLs lose the expiring S3 signature and keep everything else', () => {
+  const signed = 'https://bookface-images.s3.us-west-2.amazonaws.com/logos/a.png?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=abc'
+  assert.equal(imageUrl(signed), 'https://bookface-images.s3.us-west-2.amazonaws.com/logos/a.png')
+  assert.equal(imageUrl('https://cdn.example.com/a.png?v=2'), 'https://cdn.example.com/a.png?v=2')
+  assert.equal(imageUrl('https://company/thumb/missing.png'), null)
 })
 
 test('URLs: only real https hosts are kept; YC placeholder logos are dropped', () => {

@@ -1,15 +1,17 @@
 import { useDeferredValue, useEffect, useMemo, useState } from 'react'
-import { Check, Loader2, PenLine } from 'lucide-react'
+import { ArrowUpRight, Check, Loader2, PenLine } from 'lucide-react'
 import { Link, useNavigate } from 'react-router'
 import { Button } from '@/components/ui/Button'
 import { Chip, StatusBadge } from '@/components/ui/Pill'
 import { UserAvatar } from '@/components/ui/UserAvatar'
+import { CompanyLogo } from '@/components/startups/CompanyLogo'
 import { useCandidateProfile } from '@/lib/profile/context'
 import { ApiError, draftEmail, loadFounderEmails, useOutreach } from '@/lib/outreach/data'
 import { useStartups } from '@/lib/startups/data'
 import { rankPeople } from '@/lib/startups/people'
 
 const PAGE = 25
+const httpsOnly = (href: string | null) => href && /^https:\/\//.test(href) ? href : undefined
 
 export default function People() {
   const { profile } = useCandidateProfile()
@@ -61,24 +63,30 @@ export default function People() {
           return (
             <article key={founder.id} className="rounded-2xl border border-line-strong bg-canvas p-4 shadow-soft sm:p-5">
               <div className="flex items-start gap-4">
-                <UserAvatar name={founder.full_name} photo={founder.avatar_url && /^https:/.test(founder.avatar_url) ? founder.avatar_url : undefined} className="size-12 rounded-full" />
+                <span className="relative shrink-0">
+                  <UserAvatar name={founder.full_name} photo={httpsOnly(founder.avatar_url)} className="size-12 rounded-full" />
+                  <CompanyLogo name={startup.name} src={startup.logo_url} small className="absolute -bottom-1 -right-1" />
+                </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <h2 className="text-base font-semibold">{founder.full_name}</h2>
                     {email && <StatusBadge status={email.status} />}
                   </div>
+                  {email && !['invalid', 'unknown'].includes(email.status) && <p className="break-all text-xs text-ink-muted">{email.email}</p>}
                   <p className="text-sm text-ink-muted">{founder.title ?? 'Founder'} · <Link className="hover:underline" to={`/app/startups/${startup.slug}#f-${founder.id}`}>{startup.name}</Link></p>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {startup.city && <Chip>{startup.city}</Chip>}
                     {startup.industry && <Chip>{startup.industry}</Chip>}
                     {startup.startup_jobs.length > 0 && <Chip className="bg-verified-soft text-verified">{startup.startup_jobs.length} open {startup.startup_jobs.length === 1 ? 'role' : 'roles'}</Chip>}
                   </div>
+                  {founder.bio && <p className="mt-2 line-clamp-2 text-[13px] text-ink-muted">{founder.bio}</p>}
                   {reasons.length > 0 && <ul className="mt-3 space-y-1 text-[13px]">{reasons.map((reason) => <li key={reason} className="flex gap-1.5"><Check className="mt-0.5 size-3.5 shrink-0 text-verified" aria-hidden /><span>{reason}</span></li>)}</ul>}
                   <div className="mt-3 flex flex-wrap gap-2">
                     {existing
                       ? <Link to={`/app/outreach/${existing.id}`} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line-strong px-3 text-[13px] font-medium hover:bg-surface"><PenLine className="size-3.5" aria-hidden /> Open your email</Link>
                       : <button type="button" disabled={writing !== null || !profile} onClick={() => void write(founder.id, match.jobs[0]?.id ?? null)} className="inline-flex h-8 items-center gap-1.5 rounded-md bg-ink px-3 text-[13px] font-medium text-white disabled:opacity-50">{writing === founder.id ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <PenLine className="size-3.5" aria-hidden />} Write email</button>}
                     <Link to={`/app/startups/${startup.slug}#f-${founder.id}`} className="inline-flex h-8 items-center rounded-md px-3 text-[13px] font-medium text-ink-muted hover:bg-surface hover:text-ink">View profile</Link>
+                    {httpsOnly(founder.linkedin_url) && <a href={httpsOnly(founder.linkedin_url)} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center gap-1 rounded-md px-3 text-[13px] font-medium text-ink-muted hover:bg-surface hover:text-ink">LinkedIn <ArrowUpRight className="size-3" aria-hidden /></a>}
                   </div>
                 </div>
               </div>

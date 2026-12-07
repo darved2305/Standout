@@ -58,6 +58,16 @@ const clip = (value: unknown, max: number): string | null => {
 }
 
 /** Only https URLs are stored; anything else is dropped. */
+/** Like httpsUrl, but drops S3's expiring signature: YC's images are public without it, and the signed link dies within an hour. */
+export function imageUrl(value: unknown): string | null {
+  const url = httpsUrl(value)
+  if (!url) return null
+  const parsed = new URL(url)
+  if (!parsed.searchParams.has('X-Amz-Signature')) return url
+  parsed.search = ''
+  return parsed.href
+}
+
 export function httpsUrl(value: unknown): string | null {
   if (typeof value !== 'string' || !value.trim()) return null
   try {
@@ -99,7 +109,7 @@ export function fromYcOss(company: Record<string, unknown>): ListedStartup | nul
   const team = Number(company.team_size)
   return {
     source: 'yc', source_id: String(company.id ?? slug), slug, name, website, domain: domainOf(website),
-    logo_url: httpsUrl(company.small_logo_thumb_url), one_liner: clip(company.one_liner, 500),
+    logo_url: imageUrl(company.small_logo_thumb_url), one_liner: clip(company.one_liner, 500),
     description: clip(company.long_description, 6000), industry: clip(company.industry, 120),
     industries: strings(company.industries), tags: strings(company.tags), locations: clip(company.all_locations, 300),
     team_size: Number.isFinite(team) && team >= 0 ? Math.round(team) : null, batch: clip(company.batch, 60), stage: clip(company.stage, 60),
@@ -144,7 +154,7 @@ export function ycCompanyDetails(props: Record<string, unknown>) {
       full_name: clip(f.full_name, 200)!,
       title: clip(f.title, 200),
       bio: clip(f.founder_bio, 4000),
-      avatar_url: httpsUrl(f.avatar_thumb_url),
+      avatar_url: imageUrl(f.avatar_thumb_url),
       linkedin_url: httpsUrl(f.linkedin_url),
       twitter_url: httpsUrl(f.twitter_url),
     }))
@@ -152,7 +162,7 @@ export function ycCompanyDetails(props: Record<string, unknown>) {
   return {
     founders,
     patch: {
-      logo_url: httpsUrl(company.logo_url) ?? httpsUrl(company.small_logo_url),
+      logo_url: imageUrl(company.logo_url) ?? imageUrl(company.small_logo_url),
       city: clip(company.city, 120),
       year_founded: Number.isInteger(year) && year >= 1950 && year <= 2100 ? year : null,
       linkedin_url: httpsUrl(company.linkedin_url),
@@ -311,7 +321,7 @@ export function parsePortfolioPage(html: string, slug: string): PortfolioCompany
   }
   return {
     slug, name, website, domain: domainOf(website),
-    logo_url: httpsUrl(header.match(/<img src="(https:\/\/[^"]+)"[^>]*class="client-info_logo/)?.[1]),
+    logo_url: imageUrl(header.match(/<img src="(https:\/\/[^"]+)"[^>]*class="client-info_logo/)?.[1]),
     description: clip(header.match(/<p class="text-size-medium">([\s\S]*?)<\/p>/)?.[1] ? stripTags(header.match(/<p class="text-size-medium">([\s\S]*?)<\/p>/)![1]) : null, 6000),
     industry: listText('sector')[0] ?? null,
     year_founded: Number.isInteger(year) && year >= 1950 && year <= 2100 ? year : null,

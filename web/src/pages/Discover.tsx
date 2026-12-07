@@ -100,6 +100,7 @@ export default function Discover() {
                   {startup.backers.map((backer) => <Chip key={backer}>{backer}{backer === 'Y Combinator' && startup.batch ? ` ${startup.batch}` : ''}</Chip>)}
                   {startup.team_size ? <Chip>{startup.team_size} people</Chip> : null}
                 </div>
+                {startup.startup_founders.length > 0 && <p className="mt-2 truncate text-xs text-ink-muted">Founders: {startup.startup_founders.map((founder) => founder.full_name).join(', ')}</p>}
                 {match.reasons.length > 0 && (
                   <ul className="mt-3 space-y-1 text-[13px]">
                     {match.reasons.slice(0, 3).map((reason) => (
