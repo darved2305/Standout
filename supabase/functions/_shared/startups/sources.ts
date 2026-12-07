@@ -335,6 +335,17 @@ export function parsePortfolioPage(html: string, slug: string): PortfolioCompany
 /** Lowercase, accent-free name for matching the same person across sources. */
 export const personKey = (name: string) => name.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\b(dr|mr|ms|mrs|prof)\b\.?/g, '').replace(/[^a-z]+/g, ' ').trim()
 
+/** The best icon a page declares for itself: a touch icon, then a plain icon, then its share image. Relative links are resolved against the page. */
+export function iconFromHtml(html: string, pageUrl: string): string | null {
+  const head = html.slice(0, 200_000)
+  const links = [...head.matchAll(/<link\b[^>]*>/gi)].map((m) => m[0])
+  const attr = (tag: string, name: string) => tag.match(new RegExp(`\\b${name}\\s*=\\s*["']([^"']+)["']`, 'i'))?.[1]
+  const rel = (pattern: RegExp) => links.find((tag) => pattern.test(attr(tag, 'rel') ?? '') && attr(tag, 'href') && !/\.svg(\?|$)/i.test(attr(tag, 'href')!))
+  const candidate = attr(rel(/apple-touch-icon/i) ?? '', 'href') ?? attr(rel(/^(shortcut )?icon$/i) ?? '', 'href')
+    ?? head.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i)?.[1]
+  try { return candidate ? imageUrl(new URL(decodeEntities(candidate), pageUrl).href) : null } catch { return null }
+}
+
 /* Career boards linked from a company's own site ------------------------------ */
 
 export type Ats = { provider: 'greenhouse' | 'lever' | 'ashby' | 'smartrecruiters'; slug: string }

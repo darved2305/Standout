@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { boardJobs, httpsUrl, imageUrl, boardMatches, boardSlugs, fromYcOss, postedAt, ycCompanyDetails, ycJobs, ycPageProps } from './sources.ts'
+import { boardJobs, httpsUrl, iconFromHtml, imageUrl, boardMatches, boardSlugs, fromYcOss, postedAt, ycCompanyDetails, ycJobs, ycPageProps } from './sources.ts'
 
 const now = Date.parse('2026-12-06T12:00:00Z')
 
@@ -142,4 +142,12 @@ test('Stellaris pages without a founders block, or that are not companies, are h
 test('a founder listed twice on one page is kept once', () => {
   const page = '<h1>Twice</h1><div>Fintech</div><div>Tagline here</div><div>Founder</div><div>Asha Rao</div><div>Asha Rao</div><div>PARTNERED</div><div>2024</div>'
   assert.deepEqual(parseStellarisPage(page, 'twice')!.founders.map((f) => f.full_name), ['Asha Rao'])
+})
+
+test('a site\'s own icon: touch icon first, relative links resolved, SVG and missing icons skipped', () => {
+  const page = 'https://acme.in/'
+  assert.equal(iconFromHtml('<link rel="icon" href="/f.png"><link rel="apple-touch-icon" href="/touch.png">', page), 'https://acme.in/touch.png')
+  assert.equal(iconFromHtml('<link href="//cdn.acme.in/f.ico" rel="shortcut icon">', page), 'https://cdn.acme.in/f.ico')
+  assert.equal(iconFromHtml('<link rel="icon" href="/logo.svg"><meta property="og:image" content="https://acme.in/share.png">', page), 'https://acme.in/share.png')
+  assert.equal(iconFromHtml('<html><title>x</title></html>', page), null)
 })

@@ -1,7 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { log } from '../_shared/log.ts'
 import {
-  atsFromHtml, boardJobs, boardMatches, boardSlugs, boardUrl, fromYcOss, personKey, portfolioSources, ycCompanyDetails, ycJobs, ycPageProps,
+  atsFromHtml, boardJobs, boardMatches, boardSlugs, boardUrl, fromYcOss, iconFromHtml, personKey, portfolioSources, ycCompanyDetails, ycJobs, ycPageProps,
   type Ats, type Founder, type Job, type ListedStartup, type PortfolioSource, type Provider,
 } from '../_shared/startups/sources.ts'
 import { robotsAllows } from '../_shared/emails/published.ts'
@@ -150,7 +150,7 @@ async function syncPortfolioSource(sourceKey: PortfolioSource, source: (typeof p
   if (failed) throw new Error(`${failed} ${sourceKey} pages failed`)
 }
 
-type Due = { id: string; source: string; slug: string; domain: string | null; source_url: string | null; ats_provider: string | null; ats_slug: string | null; ats_checked_at: string | null; is_hiring: boolean }
+type Due = { id: string; source: string; slug: string; domain: string | null; logo_url: string | null; source_url: string | null; ats_provider: string | null; ats_slug: string | null; ats_checked_at: string | null; is_hiring: boolean }
 
 async function fetchBoard(provider: Provider, slug: string, timeoutMs = 8000): Promise<Job[] | null> {
   try {
@@ -173,6 +173,16 @@ async function linkedBoards(domain: string): Promise<Ats[]> {
     }
   } catch { /* unreachable site: fall back to guessing */ }
   return []
+}
+
+/** A logo from the company's own homepage, for companies no directory gives one for. Respects robots.txt. */
+async function siteLogo(domain: string): Promise<string | null> {
+  try {
+    const robots = await fetch(`https://${domain}/robots.txt`, { headers: { 'user-agent': USER_AGENT }, signal: AbortSignal.timeout(6000) })
+    if (!robotsAllows(robots.ok ? (await robots.text()).slice(0, 100_000) : null, '/')) return null
+    const page = await fetch(`https://${domain}/`, { headers: { 'user-agent': USER_AGENT, accept: 'text/html' }, signal: AbortSignal.timeout(10000), redirect: 'follow' })
+    return page.ok ? iconFromHtml(await page.text(), page.url) : null
+  } catch { return null }
 }
 
 async function findBoard(company: Due): Promise<{ provider: Provider; slug: string; jobs: Job[] } | null> {
@@ -233,6 +243,7 @@ async function syncCompany(company: Due, runStarted: string) {
     else atsProvider = 'none'
   }
   result.board = atsProvider
+  if (!company.logo_url && !patch.logo_url && company.domain) patch.logo_url = await siteLogo(company.domain)
 
   if (isYc && founders.length) {
     const { error } = await admin.from('startup_founders').upsert(
@@ -293,7 +304,7 @@ Deno.serve(async (request) => {
     }
     const batch = Math.min(Math.max(Number(options.batch) || BATCH, 1), 60)
     const { data: due, error } = await admin.from('startups')
-      .select('id, source, slug, domain, source_url, ats_provider, ats_slug, ats_checked_at, is_hiring')
+      .select('id, source, slug, domain, logo_url, source_url, ats_provider, ats_slug, ats_checked_at, is_hiring')
       .eq('status', 'active').order('details_synced_at', { ascending: true, nullsFirst: true }).limit(batch)
     if (error) throw new Error(error.message)
     for (const company of due ?? []) {
