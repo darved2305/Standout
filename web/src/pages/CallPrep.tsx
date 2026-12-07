@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, Check, Copy, Loader2, RefreshCw } from 'lucide-react'
+import { ArrowLeft, Check, Copy, Loader2, Minus, RefreshCw } from 'lucide-react'
 import { Link, useParams } from 'react-router'
 import { Button } from '@/components/ui/Button'
 import { CompanyLogo } from '@/components/startups/CompanyLogo'
@@ -85,7 +85,7 @@ function PracticeView({ session, outreachId, onChange }: { session: Session | nu
           {turn.answer && <p className="mt-3 rounded-lg bg-surface p-3 text-[13px]">{turn.answer}</p>}
           {turn.feedback && (
             <ul className="mt-3 space-y-1 text-[13px]">
-              <li className="flex gap-1.5"><Check className="mt-0.5 size-3.5 shrink-0 text-verified" aria-hidden />{{ yes: 'You answered the question.', partly: 'You answered part of it.', no: 'You didn’t answer the question.' }[turn.feedback.answered]}</li>
+              <li className="flex gap-1.5">{turn.feedback.answered === 'yes' ? <Check className="mt-0.5 size-3.5 shrink-0 text-verified" aria-hidden /> : <Minus className="mt-0.5 size-3.5 shrink-0 text-ink-subtle" aria-hidden />}{{ yes: 'You answered the question.', partly: 'You answered part of it.', no: 'You didn’t answer the question.' }[turn.feedback.answered]}</li>
               {turn.feedback.example && <li className="text-ink-muted">Your example: {turn.feedback.example}</li>}
               {turn.feedback.suggest && <li className="text-ink-muted">You could use: {turn.feedback.suggest}</li>}
               <li className="text-ink-muted">Tighten: {turn.feedback.tighten}</li>

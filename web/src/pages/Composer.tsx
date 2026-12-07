@@ -205,6 +205,7 @@ function Tracker({ row }: { row: Outreach }) {
   return (
     <div className="rounded-2xl border border-line-strong bg-canvas p-4">
       <h2 className="text-sm font-semibold">What happened next</h2>
+      {['replied', 'call'].includes(row.stage) && <Link to={`/app/outreach/${row.id}/call`} className="mt-3 flex h-9 items-center justify-center rounded-lg bg-ink text-sm font-medium text-white">Prepare for the call</Link>}
       <label className="mt-3 block text-xs font-medium" htmlFor="stage">Stage</label>
       <select id="stage" value={row.stage} onChange={(event) => void save({ stage: event.target.value as Stage })} className="mt-1 h-9 w-full rounded-lg border border-line-strong bg-canvas px-2 text-sm">
         {stages.filter((s) => s.id !== 'draft').map((s) => <option key={s.id} value={s.id}>{s.label}: {s.hint}</option>)}

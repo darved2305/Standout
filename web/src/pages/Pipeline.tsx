@@ -58,6 +58,7 @@ export default function Pipeline() {
                         </p>
                       )}
                     </Link>
+                    {['replied', 'call'].includes(row.stage) && <Link to={`/app/outreach/${row.id}/call`} className="mt-1.5 flex h-8 items-center justify-center rounded-lg border border-line-strong text-xs font-medium hover:bg-surface">Prepare for the call</Link>}
                   </li>
                 ))}
               </ul>
