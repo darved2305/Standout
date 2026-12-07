@@ -2,6 +2,7 @@ import { z } from 'npm:zod@4'
 import { admin, authenticate, HttpError, readJson, respond, takeLimits } from '../_shared/http.ts'
 import { complete, ModelOutputError, NoCapacityError, type Message, type ModelSpec } from '../_shared/llm.ts'
 import { log } from '../_shared/log.ts'
+import { contactRefusal, requireContactAllowed } from '../_shared/outreach/gate.ts'
 import { buildFacts, templateDraft, verifyDraft, type Context, type Fact } from '../_shared/outreach/compose.ts'
 import type { Resume } from '../_shared/resume/schema.ts'
 
@@ -80,6 +81,8 @@ Deno.serve(respond(async (request, requestId) => {
   const { data: existing } = await admin.from('outreach').select('*').eq('user_id', user.id).eq('founder_id', founder.id).maybeSingle()
   if (existing && (existing.stage !== 'draft' || (!body.regenerate && existing.body))) return Response.json({ outreach: existing, reused: true })
 
+  await requireContactAllowed(user.id, founder.id, startup.name)
+
   const { data: email } = await admin.from('founder_emails').select('email, status').eq('founder_id', founder.id).eq('is_best', true).maybeSingle()
 
   const refund = await takeLimits([
@@ -136,7 +139,7 @@ Deno.serve(respond(async (request, requestId) => {
     : await admin.from('outreach').insert(row).select('*').single()
   if (saved.error) {
     await refund()
-    throw new Error(`saving the draft failed: ${saved.error.message}`)
+    throw contactRefusal(saved.error) ?? new Error(`saving the draft failed: ${saved.error.message}`)
   }
   log('info', 'email_drafted', { request_id: requestId, user_id: user.id, drafted_by: draftedBy, facts: facts.length, ties: facts.filter((f) => f.side === 'tie').length, ms: Date.now() - started })
   return Response.json({ outreach: saved.data, reused: false })

@@ -13,6 +13,11 @@ test('a test message goes only to the student and names the founder only in text
   assertSelfOnly(m, 'riya@example.com')
 })
 
+test('the message ends with a way for the founder to opt out, when the app address is known', () => {
+  assert.match(buildTestMessage({ ...input, optOutUrl: 'https://standout.example/opt-out' }).text, /\n--\nDon’t want emails like this\? Opt out: https:\/\/standout\.example\/opt-out$/)
+  assert.doesNotMatch(buildTestMessage(input).text, /Opt out/)
+})
+
 test('header injection through names and subjects is flattened', () => {
   const m = buildTestMessage({ ...input, founderName: 'Evil\r\nBcc: ceo@x.com', subject: 'Hi\nBcc: boss@x.com' })
   assert.doesNotMatch(m.subject, /[\r\n]/)
