@@ -38,4 +38,5 @@ for migration in "$root"/supabase/migrations/*.sql; do
   "${psql[@]}" -f "$migration"
 done
 "${psql[@]}" -f "$root/supabase/tests/database.sql" >/dev/null
+"${psql[@]}" -f "$root/supabase/tests/contact.sql" >/dev/null
 echo "Database tests passed"
